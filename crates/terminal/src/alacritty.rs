@@ -548,7 +548,10 @@ impl Cell {
 
     #[inline]
     pub fn hyperlink(&self) -> Option<Hyperlink> {
-        self.cell.hyperlink().map(terminal_hyperlink_from_alacritty)
+        self.cell
+            .hyperlink()
+            .filter(|link| !crate::commands::is_mark(link.uri()))
+            .map(terminal_hyperlink_from_alacritty)
     }
 
     #[inline]
@@ -957,7 +960,11 @@ pub(super) fn make_content(term: &Term<ZedListener>, last_content: &Content) -> 
             .take_while(|cell| cell.point.line >= bottom_line)
             .any(|cell| cell.cell.character() != ' ');
 
+    let (commands, last_prompt) = marked_commands(term);
+
     Content {
+        commands,
+        last_prompt,
         cells,
         mode: terminal_modes_from_alacritty(content.mode),
         total_lines: grid.total_lines(),
@@ -977,6 +984,26 @@ pub(super) fn make_content(term: &Term<ZedListener>, last_content: &Content) -> 
         scrolled_to_bottom: content.display_offset == 0,
         bottom_row_occupied,
     }
+}
+
+fn marked_commands(term: &Term<ZedListener>) -> (Vec<crate::commands::Command>, Option<String>) {
+    let grid = term.grid();
+    // zsh always starts a prompt in the first column.
+    let marks = (grid.topmost_line().0..=grid.bottommost_line().0)
+        .filter_map(|line| {
+            let link = grid[Line(line)][Column(0)].hyperlink()?;
+            crate::commands::is_mark(link.uri()).then_some((line, link))
+        })
+        .collect::<Vec<_>>();
+    let commands = crate::commands::commands(
+        marks.iter().map(|(line, link)| (*line, link.uri())),
+        grid.cursor.point.line.0,
+        |line| grid[Line(line)].is_clear(),
+    );
+    (
+        commands,
+        marks.last().map(|(_, link)| link.uri().to_owned()),
+    )
 }
 
 pub(super) fn content_text(term: &Term<ZedListener>) -> String {

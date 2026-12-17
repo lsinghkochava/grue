@@ -28,12 +28,12 @@ const MOCKUP_TABS: [&str; 4] = [
     "ratelimit/middleware.go",
     "ratelimit/limiter.go",
 ];
-const TERMINAL_OUTPUT: &str = "\x1b[34mratelimit\x1b[0m git switch -c refill-cap\r\n\
-    Switched to a new branch 'refill-cap'\r\n\
-    \x1b[34mratelimit\x1b[0m go test ./...\r\n\
+const TERMINAL_OUTPUT: &str = "\x1b]8;;zed-next-prompt:1?\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07git switch -c refill-cap\r\n\
+    Switched to a new branch 'refill-cap'\r\n\r\n\
+    \x1b]8;;zed-next-prompt:2?status=0&ms=41\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07go test ./...\r\n\
     \x1b[31m--- FAIL: TestRefillStopsAtBurst\x1b[0m\r\n\
-    \x20   limiter_test.go:24: tokens = 36003, want at most 3\r\n\
-    \x1b[34mratelimit\x1b[0m ";
+    \x20   limiter_test.go:24: tokens = 36003, want at most 3\r\n\r\n\
+    \x1b]8;;zed-next-prompt:3?status=1&ms=1830\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07";
 
 #[derive(Clone, Copy)]
 struct Scene {
@@ -55,6 +55,7 @@ enum Arrange {
     GitPanel,
     OutlinePanel,
     CollabPanel,
+    RealShell,
 }
 
 const SCENES: &[Scene] = &[
@@ -141,6 +142,13 @@ const SCENES: &[Scene] = &[
         terminal: true,
         sidebar: true,
         arrange: Arrange::CollabPanel,
+    },
+    Scene {
+        name: "real-shell",
+        files: &["ratelimit/limiter_test.go"],
+        terminal: false,
+        sidebar: true,
+        arrange: Arrange::RealShell,
     },
 ];
 
@@ -484,10 +492,50 @@ fn open(
         Arrange::CollabPanel => {
             window.dispatch_action(Box::new(collab_ui::collab_panel::ToggleFocus), cx)
         }
-        Arrange::Plain | Arrange::ManyTabs => {}
+        Arrange::Plain | Arrange::ManyTabs | Arrange::RealShell => {}
     })?;
     settle(cx);
+    if scene.arrange == Arrange::RealShell {
+        use_real_shell(window, &workspace, cx)?;
+    }
     Ok(window)
+}
+
+/// Runs real commands in the user's own shell, which shows that its prompts get marked.
+fn use_real_shell(
+    window: WindowHandle<MultiWorkspace>,
+    workspace: &Entity<Workspace>,
+    cx: &mut VisualTestAppContext,
+) -> Result<()> {
+    window.update(cx, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.open_panel::<TerminalPanel>(window, cx)
+        })
+    })?;
+    let wait = |seconds: u64, cx: &mut VisualTestAppContext| {
+        for _ in 0..seconds * 5 {
+            std::thread::sleep(Duration::from_millis(200));
+            cx.advance_clock(Duration::from_millis(200));
+            cx.run_until_parked();
+        }
+    };
+    wait(6, cx);
+    let terminal = window.update(cx, |_, _, cx| {
+        let panel = workspace.read(cx).panel::<TerminalPanel>(cx)?;
+        let pane = panel.read(cx).panes().first()?.to_owned().clone();
+        let view = pane.read(cx).active_item()?.downcast::<TerminalView>()?;
+        Some(view.read(cx).terminal().clone())
+    })?;
+    let terminal = terminal.context("the shell did not start")?;
+    for command in ["sleep 1.2", "go test ./...", "", "sleep 30"] {
+        cx.update(|cx| {
+            terminal.update(cx, |terminal, _| {
+                terminal.input(format!("{command}\r").into_bytes())
+            })
+        });
+        wait(if command.starts_with("go") { 20 } else { 3 }, cx);
+    }
+    Ok(())
 }
 
 fn open_terminal(

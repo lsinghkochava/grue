@@ -962,6 +962,7 @@ impl VsCodeSettings {
                 .read_f32("terminal.integrated.lineHeight")
                 .map(|lh| TerminalLineHeight::Custom(lh)),
             max_scroll_history_lines: self.read_usize("terminal.integrated.scrollback"),
+            command_cards: None,
             bell: self
                 .read_value("accessibility.signals.terminalBell")
                 .and_then(|v| Some(v.get("sound")?.as_str()? == "on"))

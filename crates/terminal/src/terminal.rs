@@ -1,6 +1,7 @@
 mod mappings;
 
 mod alacritty;
+pub mod commands;
 mod pty_info;
 pub mod terminal_settings;
 
@@ -506,6 +507,9 @@ pub struct Content {
     pub scrolled_to_top: bool,
     pub scrolled_to_bottom: bool,
     pub bottom_row_occupied: bool,
+    /// The commands in the grid, top to bottom. Empty when the shell does not mark its prompts.
+    pub commands: Vec<commands::Command>,
+    last_prompt: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Eq, PartialEq)]
@@ -543,6 +547,8 @@ impl Default for Content {
             grid_lines_change: Default::default(),
             scrolled_to_top: false,
             scrolled_to_bottom: false,
+            commands: Vec::new(),
+            last_prompt: None,
             bottom_row_occupied: false,
         }
     }
@@ -1073,6 +1079,8 @@ impl TerminalBuilder {
             background_executor: background_executor.clone(),
             path_style,
             cwd_history: Vec::new(),
+            noticed_prompt: None,
+            shell_in_front: None,
             pending_cwd_boundary: None,
             #[cfg(any(test, feature = "test-support"))]
             input_log: Vec::new(),
@@ -1105,6 +1113,8 @@ impl TerminalBuilder {
         path_style: PathStyle,
     ) -> Task<Result<TerminalBuilder>> {
         let version = release_channel::AppVersion::global(cx);
+        let marks_prompts =
+            TerminalSettings::try_get(cx).is_some_and(|settings| settings.command_cards);
         let background_executor = cx.background_executor().clone();
         // Headless hosts (e.g. the eval CLI) have no controlling TTY, so PTY
         // allocation / acquiring a controlling terminal fails with `ENOTTY`.
@@ -1143,6 +1153,22 @@ impl TerminalBuilder {
             }
 
             insert_zed_terminal_env(&mut env, &version);
+
+            let shell_name = match &shell {
+                Shell::System => std::env::var("SHELL").ok(),
+                Shell::Program(program) | Shell::WithArguments { program, .. } => {
+                    Some(program.clone())
+                }
+            };
+            let is_zsh = shell_name
+                .as_deref()
+                .and_then(|program| Path::new(program).file_name())
+                .is_some_and(|name| name == "zsh");
+            if marks_prompts && is_zsh && task.is_none() && !is_remote_terminal {
+                commands::mark_prompts(&mut env)
+                    .context("marking prompts in zsh")
+                    .log_err();
+            }
 
             #[derive(Default)]
             struct ShellParams {
@@ -1363,6 +1389,8 @@ impl TerminalBuilder {
                 event_loop_task: Task::ready(Ok(())),
                 background_executor,
                 path_style,
+                noticed_prompt: None,
+                shell_in_front: None,
                 cwd_history: if is_remote_terminal {
                     Vec::new()
                 } else {
@@ -1562,6 +1590,8 @@ pub struct Terminal {
     background_executor: BackgroundExecutor,
     path_style: PathStyle,
     cwd_history: Vec<CwdHistoryEntry>,
+    noticed_prompt: Option<String>,
+    shell_in_front: Option<sysinfo::Pid>,
     pending_cwd_boundary: Option<i32>,
     #[cfg(any(test, feature = "test-support"))]
     input_log: Vec<Vec<u8>>,
@@ -2507,6 +2537,7 @@ impl Terminal {
         }
 
         self.last_content = make_content(&terminal, &self.last_content);
+        self.notice_shell();
         if self.last_content.grid_lines_change == GridLinesChange::Changed {
             debug_assert!(self.last_content.last_hovered_word.is_none());
             self.refresh_hovered_word(mode, window, cx);
@@ -2517,6 +2548,28 @@ impl Terminal {
                 cx.emit(Event::Wakeup);
             }
         }
+    }
+
+    /// While the shell shows a new prompt, it is the process in front. Remembering it tells later
+    /// whether something else is.
+    fn notice_shell(&mut self) {
+        let prompt = &self.last_content.last_prompt;
+        if prompt.is_some() && *prompt != self.noticed_prompt {
+            self.noticed_prompt = prompt.clone();
+            self.shell_in_front = self.process_in_front();
+        }
+    }
+
+    fn process_in_front(&self) -> Option<sysinfo::Pid> {
+        match &self.terminal_type {
+            TerminalType::Pty { info, .. } => info.pid_getter().pid(),
+            TerminalType::DisplayOnly => None,
+        }
+    }
+
+    /// Whether the last command is still running. Only known when the shell marks its prompts.
+    pub fn runs_command(&self) -> bool {
+        self.shell_in_front.is_some() && self.process_in_front() != self.shell_in_front
     }
 
     pub fn with_renderable_cells<R>(&self, f: impl for<'a> FnOnce(RenderableCells<'a>) -> R) -> R {

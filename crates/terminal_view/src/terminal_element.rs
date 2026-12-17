@@ -29,6 +29,7 @@ use workspace::Workspace;
 use std::fmt::Debug;
 use std::mem;
 
+use crate::command_cards::CommandCard;
 use crate::{ContentMode, TerminalMode, TerminalView};
 
 /// The information generated during layout that is necessary for painting.
@@ -46,6 +47,7 @@ pub struct LayoutState {
     hyperlink_tooltip: Option<AnyElement>,
     base_text_style: TextStyle,
     content_mode: ContentMode,
+    command_cards: Vec<CommandCard>,
 }
 
 /// Helper struct for converting terminal cursor points to displayed cursor points.
@@ -1492,6 +1494,14 @@ impl Element for TerminalElement {
                     })
                 };
 
+                let command_cards = CommandCard::layout_all(
+                    self.terminal.read(cx),
+                    &dimensions,
+                    bounds,
+                    window,
+                    cx,
+                );
+
                 LayoutState {
                     hitbox,
                     batched_text_runs,
@@ -1506,6 +1516,7 @@ impl Element for TerminalElement {
                     hyperlink_tooltip,
                     base_text_style: text_style,
                     content_mode,
+                    command_cards,
                 }
             },
         )
@@ -1522,6 +1533,9 @@ impl Element for TerminalElement {
         cx: &mut App,
     ) {
         let paint_start = Instant::now();
+        for card in &layout.command_cards {
+            card.paint_background(bounds, window, cx);
+        }
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             let terminal_view = self.terminal_view.read(cx);
             let mouse_input_mode = terminal_view.mouse_input_mode();
@@ -1621,6 +1635,9 @@ impl Element for TerminalElement {
                     }
                     for block_element_rect in &layout.block_element_rects {
                         block_element_rect.paint(origin, &layout.dimensions, window);
+                    }
+                    for card in &layout.command_cards {
+                        card.paint_chip(window, cx);
                     }
                     let text_paint_time = text_paint_start.elapsed();
 

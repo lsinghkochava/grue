@@ -2359,6 +2359,8 @@
     "show_count_badge": false,
     // Whether to invoke the OS-specific alert sound when the terminal bell (BEL character) is printed.
     "bell": "off",
+    // Whether each command and its output is drawn as a card that says how it ended. Needs zsh.
+    "command_cards": true,
   },
   "code_actions_on_format": {},
   // Settings related to running tasks.

@@ -106,6 +106,7 @@ fn upstream_look_defaults() -> serde_json::Value {
         "indent_guides": { "enabled": true },
         "cursor_animation": { "glide": false },
         "panel_animation": false,
+        "terminal": { "command_cards": false },
         "scrollbar": { "show": "auto" },
         "toolbar": { "breadcrumbs": true, "quick_actions": true },
         "tab_bar": { "show_nav_history_buttons": true },
