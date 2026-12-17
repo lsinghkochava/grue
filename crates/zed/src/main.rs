@@ -6,6 +6,8 @@ mod reliability;
 mod screenshot;
 mod watcher_debug;
 mod zed;
+#[cfg(all(target_os = "macos", feature = "visual-tests"))]
+mod zed_next_shots;
 
 // Ensure the binary name stays in sync with APP_NAME so that the paths used
 // at runtime (data dir, config dir, etc.) match what the binary is called.
@@ -211,6 +213,14 @@ static STARTUP_TIME: OnceLock<Instant> = OnceLock::new();
 
 fn main() {
     STARTUP_TIME.get_or_init(|| Instant::now());
+
+    #[cfg(all(target_os = "macos", feature = "visual-tests"))]
+    if let Some(output) = std::env::var_os("ZED_NEXT_SHOTS") {
+        // SAFETY: no threads have been started yet.
+        unsafe { std::env::set_var("ZED_STATELESS", "1") };
+        zed_next_shots::run(output.into()).expect("taking screenshots failed");
+        return;
+    }
 
     // If this process was re-executed as a Linux sandbox helper, run that mode
     // without returning. Must run before argument parsing: the wrapped command's

@@ -34,6 +34,7 @@ visual-tests = [
     "dep:action_log",
     "dep:agent_servers",
     "dep:env_logger",
+    "dep:terminal",
     "workspace/test-support",
     "project/test-support",
     "editor/test-support",
@@ -201,6 +202,7 @@ tab_switcher.workspace = true
 tasks_ui.workspace = true
 telemetry.workspace = true
 telemetry_events.workspace = true
+terminal = { workspace = true, optional = true }
 terminal_view.workspace = true
 theme.workspace = true
 theme_extension.workspace = true

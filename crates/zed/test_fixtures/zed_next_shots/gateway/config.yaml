@@ -1,0 +1,10 @@
+gateway:
+  listen: ":8080"
+  limits:
+    rate: 10
+    burst: 20
+    enabled: true
+  # Callers above the limit get a 429.
+  routes:
+    - path: /v1/orders
+      timeout: 2s
