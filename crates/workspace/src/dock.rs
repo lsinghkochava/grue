@@ -7,6 +7,7 @@ use crate::{Workspace, status_bar::StatusItemView};
 use anyhow::Context as _;
 use client::proto;
 use db::kvp::KeyValueStore;
+use ui::motion::{self, Moving};
 
 use gpui::{
     Action, Anchor, AnyView, App, Axis, Context, Entity, EntityId, EventEmitter, FocusHandle,
@@ -283,6 +284,7 @@ pub struct Dock {
     restoration: DockRestoreState,
     zoom_layer_open: bool,
     modal_layer: Entity<ModalLayer>,
+    reveal: Option<Moving>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -445,6 +447,7 @@ impl Dock {
                 panel_entries: Default::default(),
                 active_panel_index: None,
                 is_open: false,
+                reveal: None,
                 focus_handle: focus_handle.clone(),
                 _subscriptions: [focus_subscription, zoom_subscription],
                 restoration: DockRestoreState::Restoring { pending: None },
@@ -952,6 +955,55 @@ impl Dock {
         Some(&entry.panel)
     }
 
+    /// The panel to draw: the open one, or the one that is still sliding out.
+    pub(crate) fn drawn_panel(&self) -> Option<&Arc<dyn PanelHandle>> {
+        Some(&self.drawn_entry()?.panel)
+    }
+
+    fn drawn_entry(&self) -> Option<&PanelEntry> {
+        if self.is_open || self.is_closing() {
+            self.active_panel_entry()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn is_closing(&self) -> bool {
+        !self.is_open && self.revealed() > 0.
+    }
+
+    /// How much of the dock shows, from 0 to 1.
+    pub(crate) fn revealed(&self) -> f32 {
+        self.reveal
+            .map_or(if self.is_open { 1. } else { 0. }, |reveal| {
+                reveal.position().clamp(0., 1.)
+            })
+    }
+
+    /// Carries a drag on: what is drawn now becomes the start of the slide.
+    pub(crate) fn release_at(&mut self, revealed: f32, speed: f32, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        self.reveal = Some(Moving::released(revealed, speed, now));
+        cx.notify();
+    }
+
+    /// Slides the dock on toward open or closed. Call once per frame, before drawing it.
+    pub(crate) fn advance_reveal(&mut self, window: &Window, cx: &App) {
+        let target = if self.is_open { 1. } else { 0. };
+        let now = cx.background_executor().now();
+        let stretches = self.active_panel_entry().is_some_and(|entry| {
+            panel_uses_flexible_width(self.position, entry.panel.as_ref(), window, cx)
+        });
+        let slides =
+            WorkspaceSettings::get_global(cx).panel_animation && !cx.reduce_motion() && !stretches;
+        let reveal = self.reveal.get_or_insert(Moving::at(target, now));
+        if !slides {
+            *reveal = Moving::at(target, now);
+        } else if reveal.step(motion::SMOOTH, target, 0.002, now) {
+            window.request_animation_frame();
+        }
+    }
+
     pub fn active_panel(&self) -> Option<&Arc<dyn PanelHandle>> {
         let panel_entry = self.active_panel_entry()?;
         Some(&panel_entry.panel)
@@ -1293,7 +1345,7 @@ impl Dock {
 impl Render for Dock {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dispatch_context = Self::dispatch_context(cx);
-        if let Some(entry) = self.visible_entry() {
+        if let Some(entry) = self.drawn_entry() {
             let position = self.position;
             let create_resize_handle = || {
                 let handle = div()
@@ -1395,7 +1447,7 @@ impl Render for Dock {
                                 .cached(StyleRefinement::default().v_flex().size_full()),
                         ),
                 )
-                .when(self.resizable(cx), |this| {
+                .when(self.is_open && self.resizable(cx), |this| {
                     this.child(create_resize_handle())
                 })
         } else {

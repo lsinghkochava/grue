@@ -2,19 +2,14 @@
 
 use gpui::{Pixels, SpringConfig, SpringState};
 use std::time::Instant;
+use ui::motion::{SMOOTH, settles_in};
 
 const CURSOR_ACROSS: SpringConfig = settles_in(0.16);
 const CURSOR_DOWN: SpringConfig = settles_in(0.2);
-const LINE: SpringConfig = settles_in(0.35);
+const LINE: SpringConfig = SMOOTH;
 /// In pixels across and rows down: what is left to travel is too small to see.
 const SETTLED_PIXELS: f32 = 0.25;
 const SETTLED_ROWS: f32 = 0.01;
-
-/// A spring without bounce. Critical damping is `2 * sqrt(stiffness)`.
-const fn settles_in(seconds: f32) -> SpringConfig {
-    let frequency = std::f32::consts::TAU / seconds;
-    SpringConfig::new(frequency * frequency, 2. * frequency, 1.)
-}
 
 /// Text laid out the same way. When this changes, the old position means nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]

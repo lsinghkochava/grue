@@ -2102,11 +2102,23 @@ impl Settings for ReduceMotionSetting {
 
 fn init_reduce_motion(cx: &mut App) {
     let apply = |cx: &mut App| {
-        let reduce_motion = ReduceMotionSetting::get_global(cx).0 == settings::ReduceMotionMode::On;
+        let reduce_motion = match ReduceMotionSetting::get_global(cx).0 {
+            settings::ReduceMotionMode::On => true,
+            settings::ReduceMotionMode::Off => false,
+            settings::ReduceMotionMode::System => zed_next::system_reduces_motion(),
+        };
         cx.set_reduce_motion(reduce_motion);
     };
     apply(cx);
     cx.observe_global::<SettingsStore>(apply).detach();
+    // The system setting can change while another app is in front.
+    cx.observe_new(move |_: &mut Workspace, window, cx| {
+        if let Some(window) = window {
+            cx.observe_window_activation(window, move |_, _, cx| apply(cx))
+                .detach();
+        }
+    })
+    .detach();
 }
 
 /// Starts watching `~/.config/zed/AGENTS.md` (or the platform equivalent) and

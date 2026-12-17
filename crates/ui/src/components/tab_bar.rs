@@ -1,8 +1,8 @@
 use gpui::{AnyElement, ScrollHandle};
 use smallvec::SmallVec;
 
-use crate::Tab;
 use crate::prelude::*;
+use crate::{Tab, TabGlide};
 
 #[derive(IntoElement, RegisterComponent)]
 pub struct TabBar {
@@ -12,6 +12,7 @@ pub struct TabBar {
     end_children: SmallVec<[AnyElement; 2]>,
     rest: Option<AnyElement>,
     scroll_handle: Option<ScrollHandle>,
+    glide: Option<TabGlide>,
 }
 
 impl TabBar {
@@ -23,7 +24,14 @@ impl TabBar {
             end_children: SmallVec::new(),
             rest: None,
             scroll_handle: None,
+            glide: None,
         }
+    }
+
+    /// Lets the selected pill slide between this row's tabs.
+    pub fn glide(mut self, glide: &TabGlide) -> Self {
+        self.glide = Some(glide.clone());
+        self
     }
 
     pub fn track_scroll(mut self, scroll_handle: &ScrollHandle) -> Self {
@@ -126,6 +134,7 @@ impl RenderOnce for TabBar {
                     .when_some(self.scroll_handle, |this, scroll_handle| {
                         this.track_scroll(&scroll_handle)
                     })
+                    .children(self.glide.map(|glide| glide.row_start()))
                     .children(self.children),
             )
             .child(

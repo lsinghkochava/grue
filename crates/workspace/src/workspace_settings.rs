@@ -47,6 +47,7 @@ pub struct WorkspaceSettings {
     pub use_display_p3: bool,
     pub resize_all_panels_in_dock: Vec<DockPosition>,
     pub sidebar_width: Option<SidebarWidth>,
+    pub panel_animation: bool,
     pub close_on_file_delete: bool,
     pub close_panel_on_toggle: bool,
     pub window_title_format: String,
@@ -146,6 +147,7 @@ impl Settings for WorkspaceSettings {
             on_last_window_closed: workspace.on_last_window_closed.unwrap(),
             text_rendering_mode: workspace.text_rendering_mode.unwrap(),
             use_display_p3: workspace.use_display_p3.unwrap(),
+            panel_animation: workspace.panel_animation.unwrap(),
             sidebar_width: workspace.sidebar_width.map(|width| {
                 let default = width.default.unwrap_or(224.);
                 SidebarWidth {

@@ -329,12 +329,14 @@
   // Whether to reduce non-essential motion in the UI, such as loading
   // spinners and pulsating labels, by rendering them in a static state.
   //
-  // May take 2 values:
+  // May take 3 values:
   // 1. Always reduce motion:
   //    "on"
   // 2. Never reduce motion:
   //    "off"
-  "reduce_motion": "off",
+  // 3. Follow the operating system's setting:
+  //    "system"
+  "reduce_motion": "system",
   // Determines whether the focused panel follows the mouse location.
   "focus_follows_mouse": {
     "enabled": false,
@@ -886,6 +888,8 @@
   "resize_all_panels_in_dock": ["left"],
   // One width for every panel in the left sidebar, and how far it can be dragged.
   "sidebar_width": { "default": 224, "min": 200, "max": 320 },
+  // Whether side and bottom panels slide open and closed.
+  "panel_animation": true,
   "project_panel": {
     // Whether to show the project panel button in the status bar
     "button": true,

@@ -435,6 +435,7 @@ pub struct Pane {
     use_max_tabs: bool,
     _subscriptions: Vec<Subscription>,
     tab_bar_scroll_handle: ScrollHandle,
+    tab_glide: ui::TabGlide,
     /// This is set to true if a user scroll has occurred more recently than a system scroll
     /// We want to suppress certain system scrolls when the user has intentionally scrolled
     suppress_scroll: bool,
@@ -595,6 +596,7 @@ impl Pane {
             }))),
             toolbar: cx.new(|_| Toolbar::new()),
             tab_bar_scroll_handle: ScrollHandle::new(),
+            tab_glide: ui::TabGlide::default(),
             suppress_scroll: false,
             drag_split_direction: None,
             workspace,
@@ -2939,6 +2941,10 @@ impl Pane {
                 ClosePosition::Right => ui::TabCloseSide::End,
             })
             .toggle_state(is_active)
+            .glide(
+                &self.tab_glide,
+                (ix >= self.pinned_tab_count).then_some(&self.tab_bar_scroll_handle),
+            )
             .on_click(cx.listener({
                 let item_handle = item.boxed_clone();
                 move |pane: &mut Self, event: &ClickEvent, window, cx| {
@@ -3643,7 +3649,7 @@ impl Pane {
     ) -> AnyElement {
         let tab_bar = self
             .configure_tab_bar_start(
-                TabBar::new("tab_bar"),
+                TabBar::new("tab_bar").glide(&self.tab_glide),
                 navigate_backward,
                 navigate_forward,
                 window,
@@ -3682,7 +3688,7 @@ impl Pane {
     ) -> AnyElement {
         let pinned_tab_bar = self
             .configure_tab_bar_start(
-                TabBar::new("pinned_tab_bar"),
+                TabBar::new("pinned_tab_bar").glide(&self.tab_glide),
                 navigate_backward,
                 navigate_forward,
                 window,
@@ -3704,6 +3710,7 @@ impl Pane {
             .child(pinned_tab_bar)
             .child(
                 TabBar::new("unpinned_tab_bar")
+                    .glide(&self.tab_glide)
                     .child(self.render_unpinned_tabs_container(unpinned_tabs, cx))
                     .rest(self.render_tab_bar_drop_target(tab_count, cx)),
             )
@@ -8859,6 +8866,39 @@ mod tests {
             assert!(!b.read(cx).is_dirty);
             assert!(!c.read(cx).is_dirty);
         });
+    }
+
+    #[gpui::test]
+    async fn test_selected_pill_slides_between_tabs(cx: &mut TestAppContext) {
+        init_test(cx);
+        let project = Project::test(FakeFs::new(cx.executor()), None, cx).await;
+        let (workspace, cx) =
+            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+        let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
+        for label in ["A", "B", "C"] {
+            add_labeled_item(&pane, label, false, cx);
+        }
+        let pill_after = |milliseconds, cx: &mut VisualTestContext| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(milliseconds));
+            cx.update(|window, cx| {
+                window.refresh();
+                let _ = window.draw(cx);
+            });
+            pane.read_with(cx, |pane, _| pane.tab_glide.pill_left().unwrap())
+        };
+        pill_after(0, cx);
+        let last = pill_after(2000, cx);
+        pane.update_in(cx, |pane, window, cx| {
+            pane.activate_item(0, true, true, window, cx)
+        });
+        assert_eq!(pill_after(0, cx), last);
+        let between = pill_after(60, cx);
+        let first = pill_after(2000, cx);
+        assert!(
+            first < between && between < last,
+            "{first} {between} {last}"
+        );
     }
 
     #[gpui::test]

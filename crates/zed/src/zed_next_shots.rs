@@ -170,7 +170,7 @@ pub fn run(output: PathBuf) -> Result<()> {
         cx.update(|cx| {
             SettingsStore::update_global(cx, |store, cx| {
                 store
-                    .set_user_settings(&format!(r#"{{"theme": "{theme}", "session": {{"trust_all_worktrees": true}}, "enable_language_server": false, "restore_on_startup": "none"}}"#), cx)
+                    .set_user_settings(&format!(r#"{{"theme": "{theme}", "session": {{"trust_all_worktrees": true}}, "enable_language_server": false, "restore_on_startup": "none", "reduce_motion": "on"}}"#), cx)
                     .result()
             })
         })?;

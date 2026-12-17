@@ -330,8 +330,10 @@ pub enum ReduceMotionMode {
     /// Always reduce motion
     On,
     /// Never reduce motion
-    #[default]
     Off,
+    /// Follow the operating system's setting
+    #[default]
+    System,
 }
 
 #[with_fallible_options]

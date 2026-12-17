@@ -23568,6 +23568,7 @@ name = "zed_next"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "objc2-app-kit 0.3.2",
  "serde_json",
  "serde_json_lenient",
  "settings",

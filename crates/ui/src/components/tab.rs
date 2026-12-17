@@ -1,10 +1,11 @@
 use std::cmp::Ordering;
 
-use gpui::{AnyElement, IntoElement, Stateful};
+use gpui::{AnyElement, IntoElement, ScrollHandle, Stateful};
 use smallvec::SmallVec;
 
-use crate::prelude::*;
+use crate::{TabGlide, prelude::*};
 
+pub(super) const TAB_RADIUS: Pixels = px(7.);
 const START_TAB_SLOT_SIZE: Pixels = px(12.);
 const END_TAB_SLOT_SIZE: Pixels = px(14.);
 
@@ -33,6 +34,7 @@ pub enum TabCloseSide {
 pub struct Tab {
     div: Stateful<Div>,
     selected: bool,
+    glide: Option<(TabGlide, Option<ScrollHandle>)>,
     position: TabPosition,
     close_side: TabCloseSide,
     start_slot: Option<AnyElement>,
@@ -48,12 +50,20 @@ impl Tab {
                 .id(id.clone())
                 .debug_selector(|| format!("TAB-{}", id)),
             selected: false,
+            glide: None,
             position: TabPosition::First,
             close_side: TabCloseSide::End,
             start_slot: None,
             end_slot: None,
             children: SmallVec::new(),
         }
+    }
+
+    /// Slides the selected pill in from the tab that had it before. `scroll` is what this tab
+    /// scrolls in.
+    pub fn glide(mut self, glide: &TabGlide, scroll: Option<&ScrollHandle>) -> Self {
+        self.glide = Some((glide.clone(), scroll.cloned()));
+        self
     }
 
     pub fn position(mut self, position: TabPosition) -> Self {
@@ -144,9 +154,11 @@ impl RenderOnce for Tab {
         self.div
             .flex_none()
             .h(Tab::content_height(cx))
-            .rounded(px(7.))
-            .bg(tab_bg)
-            .when(self.selected, |this| this.shadow_xs())
+            .rounded(TAB_RADIUS)
+            .map(|this| match self.glide.filter(|_| self.selected) {
+                Some((glide, scroll)) => this.relative().child(glide.pill(scroll, tab_bg)),
+                None => this.bg(tab_bg).when(self.selected, |this| this.shadow_xs()),
+            })
             .when(!self.selected, |this| {
                 this.hover(|this| this.bg(tab_hover_bg))
             })

@@ -1,5 +1,6 @@
 pub mod active_file_name;
 pub mod dock;
+mod dock_drag;
 pub mod history_manager;
 pub mod invalid_item_view;
 pub mod item;
@@ -51,6 +52,7 @@ use client::{
 };
 use collections::{HashMap, HashSet, TypeIdHashMap, hash_map};
 use dock::{Dock, DockPosition, PanelButtons, PanelHandle, RESIZE_HANDLE_SIZE};
+use dock_drag::DockDrag;
 use fs::Fs;
 use futures::{
     Future, FutureExt, StreamExt,
@@ -1705,6 +1707,7 @@ pub struct Workspace {
     workspace_actions: Vec<Box<dyn Fn(Div, &Workspace, &mut Window, &mut Context<Self>) -> Div>>,
     zoomed: Option<AnyWeakView>,
     previous_dock_drag_coordinates: Option<Point<Pixels>>,
+    bottom_dock_drag: Option<DockDrag>,
     zoomed_position: Option<DockPosition>,
     maximized_pane: Option<WeakEntity<Pane>>,
     center: PaneGroup,
@@ -2228,6 +2231,7 @@ impl Workspace {
             zoomed_position: None,
             maximized_pane: None,
             previous_dock_drag_coordinates: None,
+            bottom_dock_drag: None,
             center,
             panes: vec![center_pane.clone()],
             panes_by_item: Default::default(),
@@ -3734,7 +3738,8 @@ impl Workspace {
     /// Whether the project name and branch sit at the top of the sidebar instead of in a bar of
     /// their own. A maximised panel covers the sidebar, so the bar comes back then.
     pub fn title_is_in_sidebar(&self, cx: &App) -> bool {
-        self.zoomed.is_none() && self.left_dock.read(cx).is_open()
+        let left_dock = self.left_dock.read(cx);
+        self.zoomed.is_none() && (left_dock.is_open() || left_dock.is_closing())
     }
 
     pub fn titlebar_item(&self) -> Option<AnyView> {
@@ -9177,6 +9182,13 @@ impl Workspace {
         if self.zoomed_position == Some(position) {
             return None;
         }
+        let revealed = dock.read(cx).revealed();
+        let content_size = dock.read(cx).drawn_panel().map(|panel| {
+            let dock = dock.read(cx);
+            dock.shared_width(panel.as_ref(), window, cx)
+                .or_else(|| dock.stored_panel_size(panel.as_ref(), window, cx))
+                .unwrap_or_else(|| panel.default_size(window, cx))
+        });
 
         let leader_border = dock.read(cx).active_panel().and_then(|panel| {
             let pane = panel.pane(cx)?;
@@ -9213,22 +9225,37 @@ impl Workspace {
             .overflow_hidden()
             .flex_none()
             .map(|this| {
+                // While it slides, the panel keeps its full size and the container clips it, so
+                // that nothing inside is laid out anew on every frame.
+                let content = div().map(|content| match (position, content_size) {
+                    (_, None) => content,
+                    _ if revealed >= 1. => content.size_full(),
+                    (DockPosition::Left, Some(size)) => content
+                        .flex_none()
+                        .h_full()
+                        .w(size)
+                        .ml(size * (revealed - 1.)),
+                    (DockPosition::Right, Some(size)) => content.flex_none().h_full().w(size),
+                    (DockPosition::Bottom, Some(size)) => content.flex_none().w_full().h(size),
+                });
                 if position == DockPosition::Left && self.title_is_in_sidebar(cx) {
                     this.child(
-                        v_flex()
-                            .size_full()
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w_full()
-                                    .children(self.titlebar_item.clone()),
-                            )
-                            .child(div().flex_1().min_h_0().w_full().child(dock.clone())),
+                        content.child(
+                            v_flex()
+                                .size_full()
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .w_full()
+                                        .children(self.titlebar_item.clone()),
+                                )
+                                .child(div().flex_1().min_h_0().w_full().child(dock.clone())),
+                        ),
                     )
                 } else if position == DockPosition::Bottom {
-                    this.px(ui::surface::HALF_GAP).child(dock.clone())
+                    this.child(content.px(ui::surface::HALF_GAP).child(dock.clone()))
                 } else {
-                    this.child(dock.clone())
+                    this.child(content.child(dock.clone()))
                 }
             })
             .children(leader_border);
@@ -9237,7 +9264,7 @@ impl Workspace {
         // included in the element tree so its focus handle remains mounted — without
         // this, toggle_panel_focus cannot focus the panel when the dock is closed.
         let dock = dock.read(cx);
-        if let Some(panel) = dock.visible_panel() {
+        if let Some(panel) = dock.drawn_panel() {
             let size_state = dock.stored_panel_size_state(panel.as_ref());
             let shared_width = dock.shared_width(panel.as_ref(), window, cx);
             let min_size = panel
@@ -9262,7 +9289,7 @@ impl Workspace {
                     let size = shared_width
                         .or(size_state.and_then(|state| state.size))
                         .unwrap_or_else(|| panel.default_size(window, cx));
-                    container = container.w(size);
+                    container = container.w(size * revealed);
                     // Allow the fixed-width dock to shrink when there isn't
                     // enough space (e.g. when the sidebar is open). The
                     // stored size is preserved so the dock expands back
@@ -9270,14 +9297,14 @@ impl Workspace {
                     let style = container.style();
                     style.flex_shrink = Some(1.0);
                 }
-                if let Some(min) = min_size {
+                if let Some(min) = min_size.filter(|_| revealed >= 1.) {
                     container = container.min_w(min);
                 }
             } else {
                 let size = size_state
                     .and_then(|state| state.size)
                     .unwrap_or_else(|| panel.default_size(window, cx));
-                container = container.h(size);
+                container = container.h(size * revealed);
             }
         }
 
@@ -9565,6 +9592,39 @@ impl Workspace {
         self.right_dock.update(cx, |right_dock, cx| {
             right_dock.resize_panel_sizes(Some(size), flex_grow, window, cx);
         });
+    }
+
+    fn drag_bottom_dock(&mut self, size: Pixels, window: &mut Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let available = self.bounds.size.height;
+        let dock = self.bottom_dock.read(cx);
+        let drag = self.bottom_dock_drag.get_or_insert_with(|| {
+            let size_before = dock.stored_active_panel_size(window, cx).unwrap_or(size);
+            DockDrag::new(size_before.into(), available.into())
+        });
+        let drawn = drag.follow(size.into(), now);
+        self.resize_bottom_dock(px(drawn), window, cx);
+    }
+
+    fn release_bottom_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let Some(release) = self
+            .bottom_dock_drag
+            .take()
+            .and_then(|drag| drag.release(now))
+        else {
+            return;
+        };
+        self.resize_bottom_dock(px(release.size), window, cx);
+        self.bottom_dock.update(cx, |dock, cx| {
+            let size = release.size.max(1.);
+            let speed = if release.closes { release.speed } else { 0. };
+            dock.release_at(release.drawn / size, speed / size, cx)
+        });
+        if release.closes {
+            self.toggle_dock(DockPosition::Bottom, window, cx);
+        }
+        self.serialize_workspace(window, cx);
     }
 
     fn resize_bottom_dock(&mut self, new_size: Pixels, window: &mut Window, cx: &mut App) {
@@ -10393,6 +10453,16 @@ impl Render for Workspace {
             log::info!("Rendered first frame");
         }
 
+        for dock in self.all_docks() {
+            dock.update(cx, |dock, cx| dock.advance_reveal(window, cx));
+        }
+        let title_row_returning = (self.titlebar_item.is_some() && self.title_is_in_sidebar(cx))
+            .then(|| {
+                let hidden = 1. - self.left_dock.read(cx).revealed();
+                ui::utils::platform_title_bar_height(window) * hidden
+            })
+            .filter(|height| *height > px(0.));
+
         let pad_center_pane = self.centered_layout
             && self.center.panes().len() == 1
             && self.active_item(cx).is_some();
@@ -10497,6 +10567,7 @@ impl Render for Workspace {
                     )
                 },
             )
+            .children(title_row_returning.map(|height| div().flex_none().h(height)))
             .children(self.window_tabs_item.clone())
             .on_modifiers_changed(move |_, _, cx| {
                 for &id in &notification_entities {
@@ -10559,6 +10630,15 @@ impl Render for Workspace {
                                 .absolute()
                                 .size_full()
                             })
+                            .capture_any_mouse_up(cx.listener(|workspace, _, window, cx| {
+                                workspace.release_bottom_dock(window, cx)
+                            }))
+                            .on_mouse_up_out(
+                                MouseButton::Left,
+                                cx.listener(|workspace, _, window, cx| {
+                                    workspace.release_bottom_dock(window, cx)
+                                }),
+                            )
                             .when(self.zoomed.is_none(), |this| {
                                 this.on_drag_move(cx.listener(
                                     move |workspace, e: &DragMoveEvent<DraggedDock>, window, cx| {
@@ -10586,7 +10666,7 @@ impl Render for Workspace {
                                                     );
                                                 }
                                                 DockPosition::Bottom => {
-                                                    workspace.resize_bottom_dock(
+                                                    workspace.drag_bottom_dock(
                                                         workspace.bounds.bottom()
                                                             - e.event.position.y,
                                                         window,
@@ -17709,6 +17789,114 @@ mod tests {
             dock_size, None,
             "saved size should be cleared after default_size changes"
         );
+    }
+
+    #[gpui::test]
+    async fn test_flicking_the_bottom_dock_closes_it(cx: &mut gpui::TestAppContext) {
+        init_test(cx);
+        let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace = multi_workspace.read_with(cx, |multi, _| multi.workspace().clone());
+        cx.simulate_resize(size(px(1400.), px(900.)));
+        workspace.update_in(cx, |workspace, window, cx| {
+            let panel = cx.new(|cx| {
+                let mut panel = TestPanel::new(DockPosition::Bottom, 100, cx);
+                panel.default_size = px(300.);
+                panel
+            });
+            workspace.add_panel(panel, window, cx);
+            workspace.bottom_dock().update(cx, |dock, cx| {
+                dock.activate_panel(0, window, cx);
+                dock.set_open(true, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let drag = |sizes: &[f32], milliseconds, cx: &mut VisualTestContext| {
+            for size in sizes {
+                workspace.update_in(cx, |workspace, window, cx| {
+                    workspace.drag_bottom_dock(px(*size), window, cx)
+                });
+                cx.executor()
+                    .advance_clock(Duration::from_millis(milliseconds));
+            }
+            workspace.update_in(cx, |workspace, window, cx| {
+                workspace.release_bottom_dock(window, cx);
+                let dock = workspace.bottom_dock().read(cx);
+                let panel = dock.active_panel().unwrap().clone();
+                (
+                    dock.is_open(),
+                    dock.stored_panel_size(panel.as_ref(), window, cx),
+                )
+            })
+        };
+        assert_eq!(drag(&[300., 250.], 200, cx), (true, Some(px(250.))));
+        assert_eq!(drag(&[250., 200., 140.], 16, cx), (false, Some(px(250.))));
+    }
+
+    #[gpui::test]
+    async fn test_sidebar_slides_and_can_turn_around(cx: &mut gpui::TestAppContext) {
+        init_test(cx);
+        cx.update_global(|store: &mut SettingsStore, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.workspace.panel_animation = Some(true);
+            });
+        });
+        let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace = multi_workspace.read_with(cx, |multi, _| multi.workspace().clone());
+        cx.simulate_resize(size(px(1400.), px(900.)));
+        workspace.update_in(cx, |workspace, window, cx| {
+            let panel = cx.new(|cx| {
+                let mut panel = TestPanel::new(DockPosition::Left, 100, cx);
+                panel.default_size = px(300.);
+                panel
+            });
+            workspace.add_panel(panel, window, cx);
+            workspace
+                .left_dock()
+                .update(cx, |dock, cx| dock.activate_panel(0, window, cx));
+        });
+        cx.run_until_parked();
+
+        let set_open = |open, cx: &mut VisualTestContext| {
+            workspace.update_in(cx, |workspace, window, cx| {
+                workspace
+                    .left_dock()
+                    .update(cx, |dock, cx| dock.set_open(open, window, cx));
+            });
+        };
+        let width_after = |milliseconds, cx: &mut VisualTestContext| {
+            cx.executor()
+                .advance_clock(Duration::from_millis(milliseconds));
+            workspace.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.refresh();
+                let _ = window.draw(cx);
+            });
+            cx.debug_bounds("left-dock")
+                .map_or(0., |bounds| f32::from(bounds.size.width))
+        };
+
+        assert_eq!(width_after(0, cx), 0.);
+        set_open(true, cx);
+        assert_eq!(width_after(0, cx), 0.);
+        let opening = width_after(60, cx);
+        assert!(opening > 0. && opening < 300., "{opening}");
+
+        set_open(false, cx);
+        let turned = width_after(0, cx);
+        assert!(
+            (turned - opening).abs() < 1.,
+            "{turned} jumped from {opening}"
+        );
+        assert_eq!(width_after(2000, cx), 0.);
+
+        set_open(true, cx);
+        width_after(0, cx);
+        assert_eq!(width_after(2000, cx), 300.);
     }
 
     #[gpui::test]

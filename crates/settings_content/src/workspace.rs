@@ -130,6 +130,10 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: 224, from 200 to 320
     pub sidebar_width: Option<SidebarWidth>,
+    /// Whether side and bottom panels slide open and closed.
+    ///
+    /// Default: true
+    pub panel_animation: Option<bool>,
     /// Whether to automatically close files that have been deleted on disk.
     ///
     /// Default: false

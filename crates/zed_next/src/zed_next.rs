@@ -1,8 +1,10 @@
 //! What makes this fork Zed Next, kept apart from upstream's code.
 
 mod import;
+mod system;
 
 pub use import::{AppDirs, ImportOutcome, import_from_zed, without_look_settings};
+pub use system::system_reduces_motion;
 
 #[cfg(test)]
 mod tests {
