@@ -373,6 +373,11 @@ pub struct CursorAnimationSettingsContent {
     ///
     /// Default: false
     pub enabled: Option<bool>,
+    /// Whether the cursor and the current line highlight glide to where they go. The trailing
+    /// animation above takes the cursor's place when both are on.
+    ///
+    /// Default: true
+    pub glide: Option<bool>,
 }
 
 // Toolbar related settings

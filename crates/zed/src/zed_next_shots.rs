@@ -53,6 +53,8 @@ enum Arrange {
     Palette,
     Focus,
     GitPanel,
+    OutlinePanel,
+    CollabPanel,
 }
 
 const SCENES: &[Scene] = &[
@@ -125,6 +127,20 @@ const SCENES: &[Scene] = &[
         terminal: true,
         sidebar: true,
         arrange: Arrange::GitPanel,
+    },
+    Scene {
+        name: "outline-panel",
+        files: &MOCKUP_TABS,
+        terminal: true,
+        sidebar: true,
+        arrange: Arrange::OutlinePanel,
+    },
+    Scene {
+        name: "collab-panel",
+        files: &MOCKUP_TABS,
+        terminal: true,
+        sidebar: true,
+        arrange: Arrange::CollabPanel,
     },
 ];
 
@@ -463,6 +479,10 @@ fn open(
         }
         Arrange::ZoomTerminal => {
             window.dispatch_action(Box::new(workspace::ToggleZoom), cx);
+        }
+        Arrange::OutlinePanel => window.dispatch_action(Box::new(outline_panel::ToggleFocus), cx),
+        Arrange::CollabPanel => {
+            window.dispatch_action(Box::new(collab_ui::collab_panel::ToggleFocus), cx)
         }
         Arrange::Plain | Arrange::ManyTabs => {}
     })?;

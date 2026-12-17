@@ -3065,6 +3065,7 @@ impl OutlinePanel {
             .cursor_pointer()
             .child(
                 ListItem::new(item_id)
+                    .rounded()
                     .indent_level(depth)
                     .indent_step_size(px(settings.indent_size))
                     .toggle_state(is_active)
@@ -3101,8 +3102,7 @@ impl OutlinePanel {
                     )),
             )
             .border_1()
-            .border_r_2()
-            .rounded_none()
+            .rounded(px(8.))
             .hover(|style| {
                 if is_active {
                     style
@@ -5397,6 +5397,7 @@ impl OutlinePanel {
                             .collect()
                     }),
                 )
+                .px_3()
                 .with_sizing_behavior(ListSizingBehavior::Infer)
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
                 .with_width_from_item(self.max_width_item_index)

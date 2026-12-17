@@ -27,6 +27,7 @@ use crate::{
         MinimapThumbBorder, ScrollBeyondLastLine, ScrollbarAxes, ScrollbarDiagnostics, ShowMinimap,
     },
     git::blame::{BlameRenderer, GitBlame, GlobalBlameRenderer},
+    glide::TextLayout,
     hover_popover::{
         self, HOVER_POPOVER_GAP, MIN_POPOVER_CHARACTER_WIDTH, MIN_POPOVER_LINE_HEIGHT,
         POPOVER_RIGHT_OFFSET,
@@ -1187,6 +1188,7 @@ impl EditorElement {
             let mut cursors = Vec::new();
             let mut handled_animation_cursors = HashSet::default();
             let mut request_animation_frame = false;
+            let mut request_glide_frame = false;
 
             let show_local_cursors = editor.show_local_cursors(window, cx);
             let is_focused = editor.is_focused(window);
@@ -1220,6 +1222,11 @@ impl EditorElement {
                     .reconcile_newest_selection(newest_animation_selection_id);
             } else {
                 editor.cursor_animations.clear();
+            }
+            let glides =
+                animation_settings.glide && !cx.reduce_motion() && editor.selections.count() == 1;
+            if !glides {
+                editor.glide.clear();
             }
 
             for (player_color, selections) in selections {
@@ -1334,6 +1341,28 @@ impl EditorElement {
                         own_cursor_bounds
                             .push((cursor_position.row(), cursor.bounds(content_origin)));
                     }
+                    if glides && selection.is_local && selection.is_newest {
+                        let row = cursor_position.row();
+                        let position = editor.glide.step(
+                            TextLayout {
+                                edits: snapshot.buffer_snapshot().edit_count(),
+                                rows: snapshot.max_point().row().0,
+                                line_height,
+                                width: text_hitbox.size.width,
+                            },
+                            cursor_character_x.into(),
+                            row.0,
+                            cx.background_executor().now(),
+                        );
+                        request_glide_frame |= position.moving;
+                        if position.moving && !animation_enabled {
+                            cursor.origin += point(
+                                px(position.x) - cursor_character_x,
+                                line_height * (position.row - row.0 as f32),
+                            );
+                            cursor.block_text = None;
+                        }
+                    }
                     if selection.is_local && !show_local_cursors {
                         continue;
                     }
@@ -1412,6 +1441,9 @@ impl EditorElement {
                 if request_animation_frame {
                     window.request_animation_frame();
                 }
+            }
+            if request_glide_frame {
+                window.request_animation_frame();
             }
 
             cursors
@@ -5194,12 +5226,16 @@ impl EditorElement {
                             };
                         if let Some(range) = highlight_h_range {
                             let active_line_bg = cx.theme().colors().editor_active_line_background;
-                            let bounds = Bounds {
+                            let drawn_row = (end_row == start_row.0)
+                                .then(|| self.editor.read(cx).glide.line(start_row.0))
+                                .flatten()
+                                .map_or(start_row.as_f64(), f64::from);
+                            let mut bounds = Bounds {
                                 origin: point(
                                     range.start,
                                     layout.hitbox.origin.y
                                         + Pixels::from(
-                                            (start_row.as_f64() - scroll_top)
+                                            (drawn_row - scroll_top)
                                                 * ScrollPixelOffset::from(
                                                     layout.position_map.line_height,
                                                 ),
@@ -5211,7 +5247,16 @@ impl EditorElement {
                                         * (end_row - start_row.0 + 1) as f32,
                                 ),
                             };
-                            window.paint_quad(fill(bounds, active_line_bg));
+                            let on_a_card = self.style.background.is_transparent()
+                                && matches!(layout.mode, EditorMode::Full { .. });
+                            let mut quad_radius = px(0.);
+                            if on_a_card {
+                                bounds.origin.x += ACTIVE_LINE_INSET;
+                                bounds.size.width -= ACTIVE_LINE_INSET * 2.;
+                                quad_radius = ACTIVE_LINE_RADIUS;
+                            }
+                            window
+                                .paint_quad(fill(bounds, active_line_bg).corner_radii(quad_radius));
                         }
                     }
                 }
@@ -7505,6 +7550,8 @@ fn render_blame_entry(
 }
 
 /// Positions come from pixel arithmetic, so a smaller overlap with a row is a rounding error.
+const ACTIVE_LINE_INSET: Pixels = px(8.);
+const ACTIVE_LINE_RADIUS: Pixels = px(7.);
 const DIFF_HUNK_CONTROLS_ROW_TOLERANCE: f64 = 0.01;
 
 fn diff_hunk_controls_overlap_row(top: f64, row: DisplayRow) -> bool {

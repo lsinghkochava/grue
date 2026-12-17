@@ -4233,6 +4233,36 @@ async fn test_autoscroll_auto_height_has_no_margin(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn test_current_line_glides_and_typing_snaps(cx: &mut TestAppContext) {
+    init_test(cx, |_| {});
+    update_test_editor_settings(cx, &|settings| {
+        settings.cursor_animation.get_or_insert_default().glide = Some(true);
+    });
+    let mut cx = EditorTestContext::new(cx).await;
+    cx.set_state("ˇone\ntwo\nthree\nfour\n");
+    fn line(cx: &mut EditorTestContext, row: u32) -> Option<f32> {
+        cx.update(|window, cx| {
+            window.refresh();
+            let _ = window.draw(cx);
+        });
+        cx.update_editor(|editor, _, _| editor.glide.line(row))
+    }
+    assert_eq!(line(&mut cx, 0), Some(0.));
+
+    cx.update_editor(|editor, window, cx| {
+        editor.move_down(&Default::default(), window, cx);
+        editor.move_down(&Default::default(), window, cx);
+    });
+    assert_eq!(line(&mut cx, 2), Some(0.));
+    cx.executor().advance_clock(Duration::from_millis(60));
+    let between = line(&mut cx, 2).unwrap();
+    assert!(between > 0. && between < 2., "{between}");
+
+    cx.update_editor(|editor, window, cx| editor.handle_input("x", window, cx));
+    assert_eq!(line(&mut cx, 2), Some(2.));
+}
+
+#[gpui::test]
 async fn test_cursor_animation_remains_active_during_keyboard_autoscroll(cx: &mut TestAppContext) {
     init_test(cx, |_| {});
     update_test_editor_settings(cx, &|settings| {

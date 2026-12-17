@@ -313,6 +313,8 @@
   "cursor_animation": {
     // Whether cursor movement animation is enabled.
     "enabled": false,
+    // Whether the cursor and the current line highlight glide to where they go.
+    "glide": true,
   },
   // Determines when the mouse cursor should be hidden in response to keyboard
   // input.
