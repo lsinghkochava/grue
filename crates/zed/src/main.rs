@@ -303,6 +303,10 @@ fn main() {
         }
     }
 
+    if args.user_data_dir.is_none() {
+        import_stock_zed();
+    }
+
     let file_errors = init_paths();
     if !file_errors.is_empty() {
         files_not_created_on_launch(file_errors);
@@ -2115,6 +2119,22 @@ pub(crate) async fn restorable_workspace_locations(
             }
         }
         _ => None,
+    }
+}
+
+/// Brings settings and extensions over from stock Zed the first time the app starts.
+fn import_stock_zed() {
+    let home = paths::home_dir();
+    let stock = zed_next::AppDirs {
+        config: home.join(".config/zed"),
+        data: home.join("Library/Application Support/Zed"),
+    };
+    let ours = zed_next::AppDirs {
+        config: paths::config_dir().clone(),
+        data: paths::data_dir().clone(),
+    };
+    if let Err(error) = zed_next::import_from_zed(&stock, &ours) {
+        eprintln!("Could not import settings from Zed, starting fresh: {error:#}");
     }
 }
 

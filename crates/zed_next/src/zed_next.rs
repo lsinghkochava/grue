@@ -1,18 +1,18 @@
 //! What makes this fork Zed Next, kept apart from upstream's code.
 
+mod import;
+
+pub use import::{AppDirs, ImportOutcome, import_from_zed, without_look_settings};
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
 
     #[test]
     fn defaults_match_design() {
-        let defaults: Value =
-            serde_json_lenient::from_str(&settings::default_settings()).unwrap();
+        let defaults: Value = serde_json_lenient::from_str(&settings::default_settings()).unwrap();
         for (key, expected) in [
-            (
-                "theme",
-                json!({"mode": "system", "light": "Zed Next Light", "dark": "Zed Next Dark"}),
-            ),
+            ("theme", json!("Zed Next Midnight")),
             ("buffer_font_family", json!(".AppleSystemUIFontMonospaced")),
             ("buffer_font_size", json!(13.5)),
             ("buffer_line_height", json!({"custom": 1.85})),

@@ -23381,6 +23381,7 @@ dependencies = [
  "zed_actions",
  "zed_credentials_provider",
  "zed_env_vars",
+ "zed_next",
  "zlog",
  "zlog_settings",
  "ztracing",
@@ -23566,9 +23567,12 @@ dependencies = [
 name = "zed_next"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "serde_json",
  "serde_json_lenient",
  "settings",
+ "settings_json",
+ "tempfile",
 ]
 
 [[package]]
