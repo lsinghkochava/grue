@@ -839,15 +839,10 @@ impl TitleBar {
         let settings = *TitleBarSettings::get_global(cx);
         let signed_in = self.user_store.read(cx).current_user().is_some();
         let full_screen = window.is_fullscreen() || window.is_simple_fullscreen();
-        v_flex()
-            .id("sidebar-header")
+        let header = v_flex().id("sidebar-header");
+        ui::utils::moves_window(header, "sidebar-header-drag", window, cx)
             .w_full()
             .pb_3()
-            .on_mouse_move(|event, window, _| {
-                if event.dragging() {
-                    window.start_window_move();
-                }
-            })
             .on_click(|event, window, _| {
                 if event.click_count() == 2 {
                     window.titlebar_double_click();

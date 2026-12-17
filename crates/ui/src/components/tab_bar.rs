@@ -106,7 +106,13 @@ impl ParentElement for TabBar {
 }
 
 impl RenderOnce for TabBar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let rest = crate::utils::moves_window(
+            div().id("tab_bar_rest"),
+            ElementId::from((self.id.clone(), "window-drag")),
+            window,
+            cx,
+        );
         h_flex()
             .id(self.id)
             .group("tab_bar")
@@ -137,19 +143,7 @@ impl RenderOnce for TabBar {
                     .children(self.glide.map(|glide| glide.row_start()))
                     .children(self.children),
             )
-            .child(
-                div()
-                    .id("tab_bar_rest")
-                    .flex_1()
-                    .min_w_6()
-                    .h_full()
-                    .on_mouse_move(|event, window, _| {
-                        if event.dragging() {
-                            window.start_window_move();
-                        }
-                    })
-                    .children(self.rest),
-            )
+            .child(rest.flex_1().min_w_6().h_full().children(self.rest))
             .when(!self.end_children.is_empty(), |this| {
                 this.child(
                     h_flex()

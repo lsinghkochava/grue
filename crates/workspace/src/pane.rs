@@ -8869,6 +8869,26 @@ mod tests {
     }
 
     #[gpui::test]
+    async fn test_a_drag_from_elsewhere_does_not_move_the_window(cx: &mut TestAppContext) {
+        init_test(cx);
+        let project = Project::test(FakeFs::new(cx.executor()), None, cx).await;
+        let (workspace, cx) =
+            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+        let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
+        cx.simulate_resize(size(px(900.), px(600.)));
+        add_labeled_item(&pane, "A", false, cx);
+        cx.run_until_parked();
+
+        let tab = cx.debug_bounds("TAB-0").unwrap();
+        let beside_the_tabs = tab.center() + gpui::point(px(200.), px(0.));
+        let in_the_editor = gpui::point(beside_the_tabs.x, px(400.));
+        // The test window panics when it is asked to move.
+        cx.simulate_mouse_down(in_the_editor, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(beside_the_tabs, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(beside_the_tabs, MouseButton::Left, Modifiers::default());
+    }
+
+    #[gpui::test]
     async fn test_selected_pill_slides_between_tabs(cx: &mut TestAppContext) {
         init_test(cx);
         let project = Project::test(FakeFs::new(cx.executor()), None, cx).await;
