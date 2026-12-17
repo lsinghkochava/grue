@@ -18,6 +18,7 @@ doctest = false
 
 [dependencies]
 anyhow.workspace = true
+chrono = { workspace = true, features = ["clock"] }
 collections.workspace = true
 gpui.workspace = true
 gpui_util.workspace = true

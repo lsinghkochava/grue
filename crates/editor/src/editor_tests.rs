@@ -4233,6 +4233,23 @@ async fn test_autoscroll_auto_height_has_no_margin(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn test_line_numbers_come_back_under_the_pointer(cx: &mut TestAppContext) {
+    init_test(cx, |_| {});
+    let mut cx = EditorTestContext::new(cx).await;
+    fn shown(cx: &mut EditorTestContext, milliseconds: u64) -> f32 {
+        cx.executor()
+            .advance_clock(Duration::from_millis(milliseconds));
+        cx.update_editor(|editor, _, cx| editor.advance_line_numbers(cx).0)
+    }
+    assert_eq!(shown(&mut cx, 0), 0.);
+    cx.update_editor(|editor, _, cx| editor.set_pointer_inside(true, cx));
+    shown(&mut cx, 0);
+    let fading_in = shown(&mut cx, 60);
+    assert!(fading_in > 0. && fading_in < 1., "{fading_in}");
+    assert_eq!(shown(&mut cx, 2000), 1.);
+}
+
+#[gpui::test]
 async fn test_current_line_glides_and_typing_snaps(cx: &mut TestAppContext) {
     init_test(cx, |_| {});
     update_test_editor_settings(cx, &|settings| {

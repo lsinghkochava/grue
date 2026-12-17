@@ -105,6 +105,7 @@ fn upstream_look_defaults() -> serde_json::Value {
         "buffer_line_height": "comfortable",
         "indent_guides": { "enabled": true },
         "cursor_animation": { "glide": false },
+        "gutter": { "quiet_line_numbers": false },
         "panel_animation": false,
         "terminal": { "command_cards": false },
         "scrollbar": { "show": "auto" },

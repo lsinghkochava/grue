@@ -357,6 +357,7 @@ impl VsCodeSettings {
 
     fn gutter_content(&self) -> Option<GutterContent> {
         skip_default(GutterContent {
+            quiet_line_numbers: None,
             line_numbers: self.read_enum("editor.lineNumbers", |s| match s {
                 "on" | "relative" => Some(true),
                 "off" => Some(false),

@@ -169,3 +169,12 @@
 
 ((comment) @preproc
   (#match? @preproc "^// \\+build"))
+
+(selector_expression
+  operand: (identifier) @variable.object)
+
+(parameter_declaration
+  name: (identifier) @variable.parameter)
+
+(variadic_parameter_declaration
+  name: (identifier) @variable.parameter)

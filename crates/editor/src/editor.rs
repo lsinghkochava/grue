@@ -1083,6 +1083,8 @@ pub struct Editor {
     pub hover_state: HoverState,
     pending_mouse_down: Option<Rc<RefCell<Option<MouseDownEvent>>>>,
     prev_pressure_stage: Option<PressureStage>,
+    pointer_inside: bool,
+    all_line_numbers: Option<ui::motion::Moving>,
     gutter_hovered: bool,
     hovered_link_state: Option<HoveredLinkState>,
     edit_prediction_provider: Option<RegisteredEditPredictionDelegate>,
@@ -2485,6 +2487,8 @@ impl Editor {
             diagnostics_enabled: full_mode,
             word_completions_enabled: full_mode,
             inline_value_cache: InlineValueCache::new(inlay_hint_settings.show_value_hints),
+            pointer_inside: false,
+            all_line_numbers: None,
             gutter_hovered: false,
             pixel_position_of_newest_cursor: None,
             last_bounds: None,
@@ -8880,6 +8884,28 @@ impl Editor {
             return;
         };
         workspace.activate_item(&item, true, true, window, cx);
+    }
+
+    fn set_pointer_inside(&mut self, inside: bool, cx: &mut Context<Self>) {
+        if inside != self.pointer_inside {
+            self.pointer_inside = inside;
+            cx.notify();
+        }
+    }
+
+    /// How visible the line numbers away from the cursor are, from 0 to 1, and whether that is
+    /// still changing.
+    fn advance_line_numbers(&mut self, cx: &App) -> (f32, bool) {
+        let target = if self.pointer_inside { 1. } else { 0. };
+        let now = cx.background_executor().now();
+        let shown = self
+            .all_line_numbers
+            .get_or_insert(ui::motion::Moving::at(target, now));
+        if cx.reduce_motion() {
+            *shown = ui::motion::Moving::at(target, now);
+        }
+        let moving = shown.step(ui::motion::SMOOTH, target, 0.01, now);
+        (shown.position().clamp(0., 1.), moving)
     }
 
     pub fn set_gutter_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {

@@ -2120,9 +2120,11 @@ impl EditorElement {
                 .px_1()
                 .rounded_xs()
                 .opacity(opacity)
-                .bg(severity_to_color(&diagnostic_to_render.severity)
-                    .color(cx)
-                    .opacity(0.05))
+                .when(!diagnostic_to_render.from_run, |this| {
+                    this.bg(severity_to_color(&diagnostic_to_render.severity)
+                        .color(cx)
+                        .opacity(0.05))
+                })
                 .text_color(severity_to_color(&diagnostic_to_render.severity).color(cx))
                 .text_sm()
                 .font(style.text.font())
@@ -2947,6 +2949,20 @@ impl EditorElement {
             return Arc::default();
         }
 
+        let quiet = EditorSettings::get_global(cx).gutter.quiet_line_numbers
+            && gutter.snapshot.mode.is_full();
+        let away_from_cursor = if quiet {
+            let (shown, moving) = self
+                .editor
+                .update(cx, |editor, cx| editor.advance_line_numbers(cx));
+            if moving {
+                window.request_animation_frame();
+            }
+            shown
+        } else {
+            1.
+        };
+
         let relative = self.editor.read(cx).relative_line_numbers(cx);
 
         let relative_line_numbers_enabled = relative.enabled();
@@ -2995,6 +3011,13 @@ impl EditorElement {
                     row_info.diff_status,
                 )
                 .color(cx.theme().colors());
+                let near_cursor = current_selection_head
+                    .is_none_or(|head| head.0.abs_diff(display_row.0) <= ROWS_NEAR_CURSOR);
+                let color = if near_cursor {
+                    color
+                } else {
+                    color.opacity(away_from_cursor)
+                };
 
                 let shaped_line =
                     self.shape_line_number(SharedString::from(&line_number), color, window);
@@ -6117,6 +6140,42 @@ impl EditorElement {
     }
 
     /// In focus mode, lays a veil over every row outside the function the cursor is in.
+    /// Lets text fade out where it scrolls under the card's edges.
+    fn paint_edge_fade(&self, layout: &EditorLayout, window: &mut Window, cx: &App) {
+        if !self.style.background.is_transparent()
+            || !matches!(layout.mode, EditorMode::Full { .. })
+        {
+            return;
+        }
+        let text = layout.hitbox.bounds.union(&layout.gutter_hitbox.bounds);
+        // What the card looks like on the window, so that the fade has no edge of its own.
+        let colors = cx.theme().colors();
+        let color = gpui::Hsla {
+            a: 1.,
+            ..colors.background
+        }
+        .blend(colors.card_background);
+        let line_height = layout.position_map.line_height;
+        let scrolled = layout.position_map.scroll_position.y as f32 * line_height;
+        let rows = layout.position_map.snapshot.max_point().row().0 + 1;
+        let below = line_height * rows as f32 - scrolled - text.size.height;
+        for (hidden, angle, top) in [
+            (scrolled, 180., text.top()),
+            (below, 0., text.bottom() - EDGE_FADE),
+        ] {
+            let strength = (hidden / EDGE_FADE).clamp(0., 1.);
+            if strength > 0. {
+                let fade = gpui::linear_gradient(
+                    angle,
+                    gpui::linear_color_stop(color.opacity(0.85 * strength), 0.),
+                    gpui::linear_color_stop(color.opacity(0.), 1.),
+                );
+                let bounds = Bounds::new(point(text.left(), top), size(text.size.width, EDGE_FADE));
+                window.paint_quad(fill(bounds, fade));
+            }
+        }
+    }
+
     /// Tints the lines that a program the user just ran failed at.
     fn paint_failed_lines(&self, layout: &EditorLayout, window: &mut Window, cx: &mut App) {
         let snapshot = &layout.position_map.snapshot;
@@ -7583,6 +7642,8 @@ fn render_blame_entry(
 /// Positions come from pixel arithmetic, so a smaller overlap with a row is a rounding error.
 const ACTIVE_LINE_INSET: Pixels = px(8.);
 const ACTIVE_LINE_RADIUS: Pixels = px(7.);
+const ROWS_NEAR_CURSOR: u32 = 2;
+const EDGE_FADE: Pixels = px(24.);
 const DIFF_HUNK_CONTROLS_ROW_TOLERANCE: f64 = 0.01;
 
 fn diff_hunk_controls_overlap_row(top: f64, row: DisplayRow) -> bool {
@@ -10478,6 +10539,8 @@ impl Element for EditorElement {
                             });
                         }
                     });
+
+                    self.paint_edge_fade(layout, window, cx);
 
                     window.with_element_namespace("blocks", |window| {
                         if let Some(mut sticky_header) = layout.sticky_buffer_header.take() {

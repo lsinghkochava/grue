@@ -18913,6 +18913,7 @@ name = "theme_settings"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "collections",
  "gpui",
  "gpui_refineable",

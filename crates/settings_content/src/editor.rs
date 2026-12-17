@@ -534,6 +534,10 @@ pub struct GutterContent {
     ///
     /// Default: true
     pub line_numbers: Option<bool>,
+    /// Whether line numbers show only near the cursor until the pointer is over the editor.
+    ///
+    /// Default: true
+    pub quiet_line_numbers: Option<bool>,
     /// Minimum number of characters to reserve space for in the gutter.
     ///
     /// Default: 4

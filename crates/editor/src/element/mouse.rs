@@ -357,6 +357,17 @@ impl EditorElement {
             return;
         }
 
+        window.on_mouse_event({
+            let editor = self.editor.clone();
+            let hitbox = layout.hitbox.clone();
+            move |_: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble {
+                    let inside = hitbox.is_hovered(window);
+                    editor.update(cx, |editor, cx| editor.set_pointer_inside(inside, cx));
+                }
+            }
+        });
+
         self.paint_scroll_wheel_listener(layout, window, cx);
 
         window.on_mouse_event({

@@ -5,6 +5,7 @@
 //! This crate provides theme settings integration for Zed,
 //! bridging the theme system with the settings infrastructure.
 
+pub mod blue_hour;
 mod schema;
 mod settings;
 #[cfg(test)]

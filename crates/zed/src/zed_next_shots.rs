@@ -173,8 +173,16 @@ pub fn run(output: PathBuf) -> Result<()> {
         ("Zed Next Glacier", "glacier"),
         ("Zed Next Steel", "steel"),
         ("Zed Next Sky", "sky"),
+        ("Zed Next Blue Hour", "hour-06"),
+        ("Zed Next Blue Hour", "hour-10"),
+        ("Zed Next Blue Hour", "hour-16"),
+        ("Zed Next Blue Hour", "hour-20"),
         ("One Dark", "one-dark"),
     ] {
+        if let Some(hour) = suffix.strip_prefix("hour-") {
+            let minute = hour.parse::<u32>()? * 60;
+            cx.update(|cx| theme_settings::blue_hour::show(minute, cx))?;
+        }
         cx.update(|cx| {
             SettingsStore::update_global(cx, |store, cx| {
                 store
@@ -309,6 +317,7 @@ fn init(cx: &mut VisualTestAppContext) -> Arc<AppState> {
 
         gpui_tokio::init(cx);
         theme_settings::init(theme::LoadThemes::All(Box::new(Assets)), cx);
+        theme_settings::blue_hour::start(cx);
         client::init(&client, cx);
         languages::init(languages.clone(), fs.clone(), managed_resources, cx);
         audio::init(cx);
@@ -448,7 +457,7 @@ fn open(
                     {
                         40u32
                     } else if scene.arrange == Arrange::RealShell {
-                        19
+                        22
                     } else {
                         8
                     };
