@@ -7374,8 +7374,7 @@ impl GitPanel {
                 .debug_selector(|| "git-panel-changes-header".into())
                 .min_h(Tab::container_height(cx))
                 .w_full()
-                .pl_1()
-                .pr_2()
+                .px_3()
                 .py(DynamicSpacing::Base04.rems(cx))
                 .flex_none()
                 .flex_wrap()
@@ -7478,8 +7477,10 @@ impl GitPanel {
     ) -> Option<impl IntoElement> {
         let active_repository = self.active_repository.clone()?;
         let settings = ThemeSettings::get_global(cx);
-        let panel_editor_style =
-            git_commit_editor_style(settings.git_commit_buffer_font_size(cx), cx);
+        let panel_editor_style = EditorStyle {
+            background: gpui::transparent_black(),
+            ..git_commit_editor_style(settings.git_commit_buffer_font_size(cx), cx)
+        };
         let enable_coauthors = self.render_co_authors(cx);
         let editor_focus_handle = self.commit_editor.focus_handle(cx);
         let branch = active_repository.read(cx).branch.clone();
@@ -7611,11 +7612,16 @@ impl GitPanel {
             .child(
                 panel_editor_container(window, cx)
                     .id("commit-editor-container")
-                    .w_full()
+                    .debug_selector(|| "git-panel-commit-box".into())
+                    .w_auto()
+                    .mx_3()
+                    .mb_2()
+                    .rounded(px(10.))
+                    .border_1()
+                    .bg(cx.theme().colors().card_background)
                     .when(self.commit_editor_layout.is_expanded(), |this| {
                         this.flex_1().min_h_0()
                     })
-                    .border_t_1()
                     .border_color(if title_exceeds_limit {
                         cx.theme().status().warning_border
                     } else {
@@ -7654,9 +7660,11 @@ impl GitPanel {
                             .id("commit-footer")
                             .w_full()
                             .p_1p5()
-                            .border_t_1()
+                            .flex_wrap()
+                            .gap_1()
                             .when(editor_is_long, |el| {
-                                el.border_color(cx.theme().colors().border_variant)
+                                el.border_t_1()
+                                    .border_color(cx.theme().colors().border_variant)
                             })
                             .justify_between()
                             .child(
@@ -7667,6 +7675,9 @@ impl GitPanel {
                             )
                             .child(
                                 h_flex()
+                                    .debug_selector(|| "git-panel-commit-button".into())
+                                    .flex_none()
+                                    .ml_auto()
                                     .gap_0p5()
                                     .children(enable_coauthors)
                                     .child(self.render_commit_button(cx)),
@@ -7907,15 +7918,17 @@ impl GitPanel {
                 .cursor_pointer()
                 .id(id)
                 .h_full()
-                .py_1()
                 .gap_1()
                 .flex_1()
                 .justify_center()
-                .hover(|s| s.bg(cx.theme().colors().element_hover))
-                .border_b_1()
-                .when(!active, |s| {
-                    s.bg(cx.theme().colors().editor_background.opacity(0.6))
-                        .border_color(cx.theme().colors().border.opacity(0.6))
+                .rounded(px(7.))
+                .map(|tab| {
+                    if active {
+                        tab.bg(cx.theme().colors().tab_active_background)
+                            .shadow_xs()
+                    } else {
+                        tab.hover(|tab| tab.bg(cx.theme().colors().ghost_element_hover))
+                    }
                 })
                 .child(Label::new(label.clone()).when(!active, |this| this.color(Color::Muted)))
                 .when(show_changes && changes_count > 0, |this| {
@@ -7936,9 +7949,13 @@ impl GitPanel {
         };
 
         h_flex()
-            .relative()
-            .h(Tab::container_height(cx))
-            .w_full()
+            .flex_none()
+            .h(ui::surface::CONTROL_HEIGHT)
+            .mx_3()
+            .mb_1()
+            .p(px(3.))
+            .rounded(px(9.))
+            .bg(cx.theme().colors().element_background)
             .child(tab(
                 ElementId::Name("changes-tab".into()),
                 active_tab == GitPanelTab::Changes,
@@ -7947,11 +7964,6 @@ impl GitPanel {
                 GitPanelTab::Changes,
                 ActivateChangesTab.boxed_clone(),
             ))
-            .child(
-                Divider::vertical()
-                    .color(ui::DividerColor::BorderFaded)
-                    .h_full(),
-            )
             .child(tab(
                 ElementId::Name("history-tab".into()),
                 active_tab != GitPanelTab::Changes,
@@ -8953,6 +8965,7 @@ impl GitPanel {
                             )
                         })
                         .group("entries")
+                        .px_3()
                         .size_full()
                         .flex_grow_1()
                         .with_width_from_item(self.max_width_item_index)
@@ -9538,7 +9551,7 @@ impl GitPanel {
             .pr_1()
             .gap_1p5()
             .border_1()
-            .border_r_2()
+            .rounded(px(8.))
             .when(selected && self.is_list_focused(window), |el| {
                 el.border_color(cx.theme().colors().panel_focused_border)
             })
@@ -9783,7 +9796,7 @@ impl GitPanel {
             .gap_1p5()
             .justify_between()
             .border_1()
-            .border_r_2()
+            .rounded(px(8.))
             .when(selected && self.is_list_focused(window), |el| {
                 el.border_color(cx.theme().colors().panel_focused_border)
             })
@@ -16652,6 +16665,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[gpui::test]
+    async fn test_commit_button_fits_the_narrowest_sidebar(cx: &mut TestAppContext) {
+        init_test(cx);
+        cx.update_global(|store: &mut SettingsStore, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.git_panel.get_or_insert_default().dock =
+                    Some(settings::DockPosition::Left);
+                settings.workspace.sidebar_width = Some(settings::SidebarWidth {
+                    default: Some(200.),
+                    min: Some(200.),
+                    max: Some(320.),
+                });
+            });
+        });
+        let (_, _, workspace, panel, mut cx) = setup_git_panel_with_changes(
+            cx,
+            json!({ ".git": {}, "first": "modified\n" }),
+            &[("first", StatusCode::Modified)],
+        )
+        .await;
+        let cx = &mut cx;
+        mount_git_panel(&workspace, &panel, cx);
+        draw_panel_frames(cx);
+
+        let commit_box = cx.debug_bounds("git-panel-commit-box").unwrap();
+        let button = cx.debug_bounds("git-panel-commit-button").unwrap();
+        assert!(commit_box.size.width < px(200.));
+        assert!(
+            commit_box.left() <= button.left() && button.right() <= commit_box.right(),
+            "{button:?} sticks out of {commit_box:?}"
+        );
     }
 
     #[gpui::test]
