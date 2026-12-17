@@ -60,14 +60,22 @@ pub fn import_from_zed(from: &AppDirs, to: &AppDirs) -> Result<ImportOutcome> {
     };
 
     for entry in CONFIG_ENTRIES {
-        copy(&from.config.join(entry), &to.config.join(entry))?;
+        copy(
+            &from.config.join(entry),
+            &to.config.join(entry),
+            Links::CopyContents,
+        )?;
     }
     // A preview of our themes was once tried in stock Zed. It would shadow the built-in ones.
     let preview = to.config.join("themes/zed-next.json");
     if preview.exists() {
         fs::remove_file(preview)?;
     }
-    copy(&from.data.join(EXTENSIONS), &to.data.join(EXTENSIONS))?;
+    copy(
+        &from.data.join(EXTENSIONS),
+        &to.data.join(EXTENSIONS),
+        Links::Keep,
+    )?;
 
     // Written last: its presence is what says the import is complete.
     fs::create_dir_all(&to.config)?;
@@ -76,6 +84,14 @@ pub fn import_from_zed(from: &AppDirs, to: &AppDirs) -> Result<ImportOutcome> {
         without_look_settings(&settings),
     )?;
     Ok(ImportOutcome::Imported)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Links {
+    /// A development extension links to its source folder.
+    Keep,
+    /// Editing a linked file would change stock Zed's too.
+    CopyContents,
 }
 
 /// Drops the settings that would bring stock Zed's look along and leaves the rest of the file,
@@ -92,8 +108,12 @@ pub fn without_look_settings(settings: &str) -> String {
     settings
 }
 
-fn copy(from: &Path, to: &Path) -> Result<()> {
-    let metadata = match fs::symlink_metadata(from) {
+fn copy(from: &Path, to: &Path, links: Links) -> Result<()> {
+    let metadata = match links {
+        Links::Keep => fs::symlink_metadata(from),
+        Links::CopyContents => fs::metadata(from),
+    };
+    let metadata = match metadata {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error).with_context(|| format!("reading {from:?}")),
@@ -102,7 +122,7 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
         fs::create_dir_all(to)?;
         for entry in fs::read_dir(from)? {
             let entry = entry?;
-            copy(&entry.path(), &to.join(entry.file_name()))?;
+            copy(&entry.path(), &to.join(entry.file_name()), links)?;
         }
         return Ok(());
     }
@@ -110,7 +130,6 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
     if metadata.is_symlink() {
-        // A development extension links to its source folder.
         if fs::symlink_metadata(to).is_ok() {
             fs::remove_file(to)?;
         }
@@ -229,6 +248,26 @@ mod tests {
         );
         assert!(!to.data.join("db").exists());
         assert!(!to.config.join("themes/zed-next.json").exists());
+    }
+
+    #[test]
+    fn linked_config_becomes_a_copy_of_its_own() {
+        let Setup { from, to, _root } = setup();
+        let dotfiles = _root.path().join("dotfiles");
+        write(dotfiles.join("keymap.json"), "theirs");
+        write(dotfiles.join("settings.json"), SETTINGS);
+        write(dotfiles.join("snippets/go.json"), "go");
+        fs::create_dir_all(&from.config).unwrap();
+        for name in ["keymap.json", "settings.json", "snippets"] {
+            std::os::unix::fs::symlink(dotfiles.join(name), from.config.join(name)).unwrap();
+        }
+
+        import_from_zed(&from, &to).unwrap();
+
+        write(to.config.join("keymap.json"), "ours");
+        write(to.config.join("snippets/go.json"), "ours");
+        assert_eq!(read(dotfiles.join("keymap.json")), "theirs");
+        assert_eq!(read(dotfiles.join("snippets/go.json")), "go");
     }
 
     #[test]

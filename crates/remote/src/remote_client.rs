@@ -396,7 +396,8 @@ impl ConnectionIdentifier {
     // So our strings should be at most 20 characters or so.
     fn to_string(&self, cx: &App) -> String {
         let identifier_prefix = match ReleaseChannel::global(cx) {
-            ReleaseChannel::Stable => "".to_string(),
+            // Stock Zed uses no prefix. Sharing its names would end its session on the same host.
+            ReleaseChannel::Stable => "next-".to_string(),
             release_channel => format!("{}-", release_channel.dev_name()),
         };
         match self {
