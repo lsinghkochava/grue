@@ -30,7 +30,7 @@ fn address() -> SocketAddr {
     let port = match *release_channel::RELEASE_CHANNEL {
         ReleaseChannel::Dev => 43737,
         ReleaseChannel::Preview => 43737 + USER_BLOCK,
-        ReleaseChannel::Stable => 43737 + (2 * USER_BLOCK),
+        ReleaseChannel::Stable => 43737 + (4 * USER_BLOCK),
         ReleaseChannel::Nightly => 43737 + (3 * USER_BLOCK),
     };
     let uid = getuid().as_raw();
@@ -49,7 +49,7 @@ fn instance_handshake() -> &'static str {
         ReleaseChannel::Dev => "Zed Editor Dev Instance Running",
         ReleaseChannel::Nightly => "Zed Editor Nightly Instance Running",
         ReleaseChannel::Preview => "Zed Editor Preview Instance Running",
-        ReleaseChannel::Stable => "Zed Editor Stable Instance Running",
+        ReleaseChannel::Stable => "Zed Next Instance Running",
     }
 }
 
@@ -121,5 +121,19 @@ fn check_got_handshake() -> bool {
         }
 
         Err(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zed_next_port_is_unused_by_zed() {
+        let uid = getuid().as_raw() as u16;
+        for zed_channel in 0..4 {
+            assert_ne!(address().port(), 43737 + zed_channel * USER_BLOCK + uid);
+        }
+        assert_eq!(instance_handshake(), "Zed Next Instance Running");
     }
 }

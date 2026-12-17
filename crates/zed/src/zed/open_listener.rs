@@ -155,6 +155,10 @@ impl OpenRequest {
         }
 
         for url in request.urls {
+            let url = match url.strip_prefix("zed-next://") {
+                Some(rest) => format!("zed://{rest}"),
+                None => url,
+            };
             if let Some(server_name) = url.strip_prefix("zed-cli://") {
                 this.kind = Some(OpenRequestKind::CliConnection(connect_to_cli(server_name)?));
             } else if let Some(action_index) = url.strip_prefix("zed-dock-action://") {
@@ -1232,6 +1236,21 @@ mod tests {
             })
         );
         assert_eq!(request.open_paths, vec![path]);
+    }
+
+    #[gpui::test]
+    fn parses_zed_next_links(cx: &mut TestAppContext) {
+        let _app_state = init_test(cx);
+        let parse = |url: &str| {
+            let request = RawOpenRequest {
+                urls: vec![url.into()],
+                ..Default::default()
+            };
+            cx.update(|cx| format!("{:?}", OpenRequest::parse(request, cx).unwrap().kind))
+        };
+        let settings = parse("zed-next://settings");
+        assert!(settings.contains("Setting"), "{settings}");
+        assert_eq!(settings, parse("zed://settings"));
     }
 
     #[gpui::test]

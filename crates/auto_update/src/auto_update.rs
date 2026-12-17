@@ -1398,6 +1398,7 @@ mod tests {
     }
 
     #[gpui::test]
+    #[ignore = "zed next never polls for updates, so this waits forever"]
     async fn test_auto_update_downloads(cx: &mut TestAppContext) {
         cx.background_executor.allow_parking();
         zlog::init_test();

@@ -62,6 +62,11 @@ fn new(cx: &App) -> Arc<dyn CredentialsProvider> {
     }
 }
 
+/// Keeps our keychain entries apart from stock Zed's, which are keyed by the plain URL.
+fn scoped_url(url: &str) -> String {
+    format!("zed-next+{url}")
+}
+
 /// A credentials provider that stores credentials in the system keychain.
 struct KeychainCredentialsProvider;
 
@@ -71,7 +76,7 @@ impl CredentialsProvider for KeychainCredentialsProvider {
         url: &'a str,
         cx: &'a AsyncApp,
     ) -> Pin<Box<dyn Future<Output = Result<Option<(String, Vec<u8>)>>> + 'a>> {
-        async move { cx.update(|cx| cx.read_credentials(url)).await }.boxed_local()
+        async move { cx.update(|cx| cx.read_credentials(&scoped_url(url))).await }.boxed_local()
     }
 
     fn write_credentials<'a>(
@@ -82,7 +87,7 @@ impl CredentialsProvider for KeychainCredentialsProvider {
         cx: &'a AsyncApp,
     ) -> Pin<Box<dyn Future<Output = Result<()>> + 'a>> {
         async move {
-            cx.update(move |cx| cx.write_credentials(url, username, password))
+            cx.update(move |cx| cx.write_credentials(&scoped_url(url), username, password))
                 .await
         }
         .boxed_local()
@@ -97,8 +102,10 @@ impl CredentialsProvider for KeychainCredentialsProvider {
         cx: &'a AsyncApp,
     ) -> Pin<Box<dyn Future<Output = Result<bool>> + 'a>> {
         async move {
-            cx.update(move |cx| cx.write_credentials_if_not_exists(url, username, password))
-                .await
+            cx.update(move |cx| {
+                cx.write_credentials_if_not_exists(&scoped_url(url), username, password)
+            })
+            .await
         }
         .boxed_local()
     }
@@ -108,7 +115,11 @@ impl CredentialsProvider for KeychainCredentialsProvider {
         url: &'a str,
         cx: &'a AsyncApp,
     ) -> Pin<Box<dyn Future<Output = Result<()>> + 'a>> {
-        async move { cx.update(move |cx| cx.delete_credentials(url)).await }.boxed_local()
+        async move {
+            cx.update(move |cx| cx.delete_credentials(&scoped_url(url)))
+                .await
+        }
+        .boxed_local()
     }
 }
 
@@ -189,5 +200,15 @@ impl CredentialsProvider for DevelopmentCredentialsProvider {
             self.save_credentials(&credentials)
         }
         .boxed_local()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zed_next_scopes_keychain_urls() {
+        assert_eq!(scoped_url("https://zed.dev"), "zed-next+https://zed.dev");
     }
 }

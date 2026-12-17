@@ -1548,7 +1548,9 @@ fn open_about_window(cx: &mut App) {
             ReleaseChannel::Preview => {
                 include_bytes!("../resources/app-icon-preview.png").as_slice()
             }
-            ReleaseChannel::Stable => include_bytes!("../resources/app-icon.png").as_slice(),
+            ReleaseChannel::Stable => {
+                include_bytes!("../resources/app-icon-zed-next.png").as_slice()
+            }
         };
 
         Arc::new(Image::from_bytes(ImageFormat::PNG, bytes.to_vec()))
@@ -1735,7 +1737,7 @@ fn open_about_window(cx: &mut App) {
     let open_window = cx.open_window(
         WindowOptions {
             titlebar: Some(TitlebarOptions {
-                title: Some("About Zed".into()),
+                title: Some("About Zed Next".into()),
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(12.), px(12.))),
             }),
