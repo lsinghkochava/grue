@@ -62,6 +62,11 @@ pub fn import_from_zed(from: &AppDirs, to: &AppDirs) -> Result<ImportOutcome> {
     for entry in CONFIG_ENTRIES {
         copy(&from.config.join(entry), &to.config.join(entry))?;
     }
+    // A preview of our themes was once tried in stock Zed. It would shadow the built-in ones.
+    let preview = to.config.join("themes/zed-next.json");
+    if preview.exists() {
+        fs::remove_file(preview)?;
+    }
     copy(&from.data.join(EXTENSIONS), &to.data.join(EXTENSIONS))?;
 
     // Written last: its presence is what says the import is complete.
@@ -197,6 +202,7 @@ mod tests {
         for file in files {
             write(from.config.join(file), file);
         }
+        write(from.config.join("themes/zed-next.json"), "an early preview");
         write(
             from.data.join("extensions/installed/go/extension.toml"),
             "go",
@@ -222,6 +228,7 @@ mod tests {
             Path::new("/some/source")
         );
         assert!(!to.data.join("db").exists());
+        assert!(!to.config.join("themes/zed-next.json").exists());
     }
 
     #[test]
