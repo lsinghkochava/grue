@@ -7,7 +7,7 @@ mod terminal_path_like_target;
 pub mod terminal_scrollbar;
 
 use agent_settings::AgentSettings;
-use collections::{HashMap, HashSet};
+use collections::{BTreeSet, HashMap};
 use editor::{
     Editor, EditorSettings, actions::SelectAll, blink_manager::BlinkManager,
     ui_scrollbar_settings_from_raw,
@@ -136,7 +136,6 @@ pub struct TerminalView {
     needs_serialize: bool,
     custom_title: Option<String>,
     hover: Option<HoverTarget>,
-    go_failures: HashSet<PathBuf>,
     finding_go_failures: Task<()>,
     hover_tooltip_update: Task<()>,
     workspace_id: Option<WorkspaceId>,
@@ -227,6 +226,14 @@ impl TerminalView {
             subscribe_for_terminal_events(&terminal, workspace, window, cx);
 
         let focus_handle = cx.focus_handle();
+        let terminal_id = cx.entity_id();
+        cx.on_release(move |terminal_view, cx| {
+            update_go_problems(&terminal_view.project, cx, |problems| {
+                problems.forget(terminal_id)
+            });
+        })
+        .detach();
+
         let focus_in = cx.on_focus_in(&focus_handle, window, |terminal_view, window, cx| {
             terminal_view.focus_in(window, cx);
         });
@@ -272,7 +279,6 @@ impl TerminalView {
             blink_manager,
             blinking_terminal_enabled: false,
             hover: None,
-            go_failures: HashSet::default(),
             finding_go_failures: Task::ready(()),
             hover_tooltip_update: Task::ready(()),
             mode: TerminalMode::Standalone,
@@ -566,54 +572,29 @@ impl TerminalView {
         else {
             return;
         };
-        let Some(failures) = go_failures::read(&output) else {
+        let Some(run) = go_failures::read(&output) else {
             return;
         };
         let Some(directory) = terminal.read(cx).working_directory() else {
             return;
         };
         let located = cx.background_spawn(async move {
-            let mut by_file = HashMap::<PathBuf, Vec<go_failures::Failure>>::default();
-            for failure in failures {
-                if let Some(path) = failure.locate(&directory, Path::is_file) {
-                    by_file.entry(path).or_default().push(failure);
-                }
-            }
-            by_file
+            let located = run
+                .failures
+                .into_iter()
+                .filter_map(|failure| Some((failure.locate(&directory, Path::is_file)?, failure)))
+                .collect::<Vec<_>>();
+            (run.packages, located)
         });
         self.finding_go_failures = cx.spawn(async move |this, cx| {
-            let by_file = located.await;
-            this.update(cx, |this, cx| this.publish_go_failures(by_file, cx))
-                .ok();
-        });
-    }
-
-    fn publish_go_failures(
-        &mut self,
-        mut by_file: HashMap<PathBuf, Vec<go_failures::Failure>>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(project) = self.project.upgrade() else {
-            return;
-        };
-        let failed = by_file.keys().cloned().collect::<HashSet<_>>();
-        for fixed in self.go_failures.difference(&failed) {
-            by_file.insert(fixed.clone(), Vec::new());
-        }
-        self.go_failures = failed;
-        project.read(cx).lsp_store().update(cx, |store, cx| {
-            for (path, failures) in by_file {
-                store
-                    .update_diagnostic_entries(
-                        go_failures::SERVER,
-                        path,
-                        None,
-                        None,
-                        go_failures::problems(failures),
-                        cx,
-                    )
-                    .log_err();
-            }
+            let (packages, located) = located.await;
+            this.update(cx, |this, cx| {
+                let terminal = cx.entity_id();
+                update_go_problems(&this.project, cx, |problems| {
+                    problems.replace(terminal, &packages, located)
+                });
+            })
+            .ok();
         });
     }
 
@@ -1203,6 +1184,43 @@ fn terminal_rerun_override(task: &TaskId) -> zed_actions::Rerun {
     }
 }
 
+#[derive(Default)]
+struct AllGoProblems(HashMap<gpui::EntityId, go_failures::GoProblems>);
+
+impl gpui::Global for AllGoProblems {}
+
+fn update_go_problems(
+    project: &WeakEntity<Project>,
+    cx: &mut App,
+    update: impl FnOnce(&mut go_failures::GoProblems) -> BTreeSet<PathBuf>,
+) {
+    let Some(project) = project.upgrade() else {
+        cx.default_global::<AllGoProblems>()
+            .0
+            .remove(&project.entity_id());
+        return;
+    };
+    let problems = cx
+        .default_global::<AllGoProblems>()
+        .0
+        .entry(project.entity_id())
+        .or_default();
+    let changed = update(problems)
+        .into_iter()
+        .map(|path| {
+            let problems = go_failures::problems(problems.in_file(&path));
+            (path, problems)
+        })
+        .collect::<Vec<_>>();
+    project.read(cx).lsp_store().update(cx, |store, cx| {
+        for (path, problems) in changed {
+            store
+                .update_diagnostic_entries(go_failures::SERVER, path, None, None, problems, cx)
+                .log_err();
+        }
+    });
+}
+
 fn subscribe_for_terminal_events(
     terminal: &Entity<Terminal>,
     workspace: WeakEntity<Workspace>,
@@ -1225,6 +1243,7 @@ fn subscribe_for_terminal_events(
                 Event::CommandFinished => terminal_view.show_go_failures(cx),
 
                 Event::Wakeup => {
+                    terminal.update(cx, |terminal, cx| terminal.notice_finished_unseen(cx));
                     cx.notify();
                     window.invalidate_character_coordinates();
                     cx.emit(Event::Wakeup);

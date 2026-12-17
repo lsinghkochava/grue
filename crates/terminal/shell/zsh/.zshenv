@@ -10,10 +10,12 @@ if [[ -r "${ZDOTDIR-$HOME}/.zshenv" ]]; then
     'builtin' 'source' "${ZDOTDIR-$HOME}/.zshenv"
 fi
 
-if [[ -o interactive && -z "$ZED_NEXT_MARKS" ]]; then
+if [[ -o interactive && -z "${ZED_NEXT_MARKS-}" ]]; then
     typeset -g ZED_NEXT_MARKS=1
     typeset -gi _zed_next_count=0
-    typeset -g _zed_next_started= _zed_next_prefix= _zed_next_suffix=$'%{\e]8;;\a%}'
+    typeset -g _zed_next_started= _zed_next_fresh=
+    typeset -g _zed_next_open=$'%{\e]8;;zed-next-prompt:' _zed_next_end=$'\a%}'
+    typeset -g _zed_next_close=$'%{\e]8;;\a%}'
     'builtin' 'zmodload' zsh/datetime 2>/dev/null
 
     _zed_next_preexec() {
@@ -30,9 +32,12 @@ if [[ -o interactive && -z "$ZED_NEXT_MARKS" ]]; then
         fi
         _zed_next_started=
         _zed_next_count+=1
-        [[ -n "$_zed_next_prefix" ]] && PS1=${${PS1#$_zed_next_prefix}%$_zed_next_suffix}
-        _zed_next_prefix=$'%{\e]8;;'"zed-next-prompt:$_zed_next_count?$result"$'\a%}'
-        PS1="$_zed_next_prefix$PS1$_zed_next_suffix"
+        # A virtual environment puts its name in front of the mark and brings old marks back.
+        while [[ "$PS1" == *"$_zed_next_open"* ]]; do
+            PS1="${PS1%%"$_zed_next_open"*}${${PS1#*"$_zed_next_open"}#*"$_zed_next_end"}"
+            PS1="${PS1%"$_zed_next_close"*}${PS1##*"$_zed_next_close"}"
+        done
+        PS1="$_zed_next_open$_zed_next_count?$result$_zed_next_end$PS1$_zed_next_close"
     }
 
     # Runs at the first prompt, so it comes after everything ~/.zshrc adds.

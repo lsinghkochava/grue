@@ -59,9 +59,10 @@ pub(crate) fn is_mark(uri: &str) -> bool {
 }
 
 /// Builds the commands from the marked lines, top to bottom. `is_blank` tells whether a line is
-/// empty; `last_line` is the last line that has anything on it.
+/// empty; `first_line` is the oldest line there is and `last_line` the last with anything on it.
 pub(crate) fn commands<'a>(
     marks: impl IntoIterator<Item = (i32, &'a str)>,
+    first_line: i32,
     last_line: i32,
     is_blank: impl Fn(i32) -> bool,
 ) -> Vec<Command> {
@@ -73,6 +74,18 @@ pub(crate) fn commands<'a>(
         }
     }
     let mut commands = Vec::with_capacity(prompts.len());
+    // The output can be so long that its own prompt is gone from the scrollback.
+    if let Some((first, uri)) = prompts.first()
+        && let Some(result) = result(uri)
+        && let Some(end) = (first_line..*first).rev().find(|line| !is_blank(*line))
+    {
+        commands.push(Command {
+            lines: first_line..=end,
+            result: Some(result),
+            room_above: true,
+            room_below: is_blank(end + 1),
+        });
+    }
     for (index, (start, _)) in prompts.iter().enumerate() {
         match prompts.get(index + 1) {
             Some((next, uri)) => {
@@ -100,6 +113,11 @@ pub(crate) fn commands<'a>(
     commands
 }
 
+/// Whether this prompt came up after a command, not after an empty Return.
+pub(crate) fn follows_a_command(uri: &str) -> bool {
+    result(uri).is_some()
+}
+
 /// Reads how the command before this prompt ended.
 fn result(uri: &str) -> Option<CommandResult> {
     let (_, query) = uri.split_once('?')?;
@@ -119,7 +137,7 @@ mod tests {
     use super::*;
 
     fn found(marks: &[(i32, &str)], last_line: i32, blank: &[i32]) -> Vec<(i32, i32, Option<i32>)> {
-        commands(marks.iter().copied(), last_line, |line| {
+        commands(marks.iter().copied(), -100, last_line, |line| {
             blank.contains(&line)
         })
         .into_iter()
@@ -150,13 +168,109 @@ mod tests {
         );
     }
 
+    /// Runs `commands` in a real zsh that loads our hook, and returns the marks it printed.
+    #[cfg(unix)]
+    fn marks_from_zsh(zshenv: &str, zshrc: &str, commands: &str) -> Option<(Vec<String>, String)> {
+        use std::{
+            io::Write as _,
+            process::{Command, Stdio},
+        };
+        if !std::path::Path::new("/bin/zsh").exists() {
+            return None;
+        }
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join(".zshenv"), zshenv).unwrap();
+        std::fs::write(home.path().join(".zshrc"), zshrc).unwrap();
+        let mut shell = Command::new("/bin/zsh")
+            .args(["-i", "+Z"])
+            .env_clear()
+            .env("HOME", home.path())
+            .env("TERM", "xterm-256color")
+            .env("TERM_PROGRAM", "zed")
+            .env("PATH", "/usr/bin:/bin")
+            .env("ZDOTDIR", concat!(env!("CARGO_MANIFEST_DIR"), "/shell/zsh"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        shell
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(commands.as_bytes())
+            .unwrap();
+        let output = shell.wait_with_output().unwrap();
+        let prompts = String::from_utf8_lossy(&output.stderr).into_owned();
+        let marks = prompts
+            .split(PROMPT_SCHEME)
+            .skip(1)
+            .filter_map(|rest| Some(rest.split_once('\u{7}')?.0.to_string()))
+            .collect();
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        Some((marks, printed + &prompts))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_hook_reports_how_each_command_ended() {
+        let Some((marks, output)) =
+            marks_from_zsh("", "PS1='> '\n", "false\n(exit 42)\necho dir=$ZDOTDIR.\n")
+        else {
+            return;
+        };
+        let status = |mark: &String| {
+            let (_, rest) = mark.split_once('?').unwrap();
+            rest.split('&').next().unwrap().to_string()
+        };
+        assert_eq!(
+            marks.iter().map(status).collect::<Vec<_>>(),
+            ["", "status=1", "status=42", "status=0"],
+            "{output}"
+        );
+        assert!(output.contains("dir=."), "the user's ZDOTDIR is not back");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_hook_survives_what_a_venv_does_to_the_prompt() {
+        let commands = "old=$PS1; PS1=\"(venv) $PS1\"\ntrue\nPS1=$old\ntrue\ntrue\n";
+        let Some((marks, output)) = marks_from_zsh("", "PS1='> '\n", commands) else {
+            return;
+        };
+        let numbers = marks
+            .iter()
+            .map(|mark| mark.split_once('?').unwrap().0.parse::<u32>().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(numbers, [1, 2, 3, 4, 5, 6], "{output}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_hook_works_with_nounset() {
+        let Some((marks, output)) = marks_from_zsh("setopt nounset\n", "PS1='> '\n", "true\n")
+        else {
+            return;
+        };
+        assert!(!output.contains("parameter not set"), "{output}");
+        assert_eq!(marks.len(), 2, "{output}");
+    }
+
+    #[test]
+    fn a_command_whose_prompt_scrolled_away_is_still_there() {
+        let marks = [(3, "zed-next-prompt:9?status=1&ms=5")];
+        let found = commands(marks, -50, 3, |_| false);
+        assert_eq!(found[0].result.unwrap().status, 1);
+        assert_eq!(*found[0].lines.end(), 2);
+    }
+
     #[test]
     fn cards_only_reach_into_empty_lines() {
         let marks = [
             (1, "zed-next-prompt:1?"),
             (4, "zed-next-prompt:2?status=0&ms=1"),
         ];
-        let room = commands(marks, 4, |line| line == 3)
+        let room = commands(marks, 1, 4, |line| line == 3)
             .iter()
             .map(|command| (command.room_above, command.room_below))
             .collect::<Vec<_>>();

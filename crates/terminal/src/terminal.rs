@@ -67,13 +67,13 @@ use crate::alacritty::{
     AlacrittyTermConfig, AlacrittyTermLock, HyperlinkMatch, OutputParser, PtySender, RegexSearches,
     append_text_to_term, apply_config, clear_saved_screen, content_text, cursor_blinking,
     cursor_line, display_offset, display_only_term_config, find_from_terminal_point,
-    full_content_range, history_size, last_non_empty_lines, lines_text, make_content, new_term,
-    open_pty, palette_color, pty_options, pty_term_config, renderable_cells, resize, screen_lines,
-    scroll_display, scroll_to_point, search_matches, selection_text, set_default_cursor_style,
-    set_selection as set_term_selection, shrink_to_used, spawn_event_loop,
-    toggle_vi_mode as toggle_term_vi_mode, total_lines, update_selection as update_term_selection,
-    update_selection_to_vi_cursor, update_vi_cursor_for_scroll, used_lines, vi_goto_point,
-    vi_motion,
+    full_content_range, history_size, last_non_empty_lines, lines_text, make_content,
+    marked_commands, new_term, newest_prompt, open_pty, palette_color, pty_options,
+    pty_term_config, renderable_cells, resize, screen_lines, scroll_display, scroll_to_point,
+    search_matches, selection_text, set_default_cursor_style, set_selection as set_term_selection,
+    shrink_to_used, spawn_event_loop, toggle_vi_mode as toggle_term_vi_mode, total_lines,
+    update_selection as update_term_selection, update_selection_to_vi_cursor,
+    update_vi_cursor_for_scroll, used_lines, vi_goto_point, vi_motion,
 };
 use crate::mappings::colors::to_vte_rgb;
 use crate::mappings::keys::to_esc_str;
@@ -509,7 +509,6 @@ pub struct Content {
     pub bottom_row_occupied: bool,
     /// The commands in the grid, top to bottom. Empty when the shell does not mark its prompts.
     pub commands: Vec<commands::Command>,
-    last_prompt: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Eq, PartialEq)]
@@ -548,7 +547,6 @@ impl Default for Content {
             scrolled_to_top: false,
             scrolled_to_bottom: false,
             commands: Vec::new(),
-            last_prompt: None,
             bottom_row_occupied: false,
         }
     }
@@ -2542,7 +2540,7 @@ impl Terminal {
         }
 
         self.last_content = make_content(&terminal, &self.last_content);
-        let finished = self.notice_shell();
+        self.notice_finished(&terminal, cx);
         if self.last_content.grid_lines_change == GridLinesChange::Changed {
             debug_assert!(self.last_content.last_hovered_word.is_none());
             self.refresh_hovered_word(mode, window, cx);
@@ -2553,28 +2551,29 @@ impl Terminal {
                 cx.emit(Event::Wakeup);
             }
         }
-        drop(terminal);
-        if let Some(output) = finished.map(|lines| lines_text(&self.term.lock_unfair(), lines)) {
-            self.finished_output = Some(output);
-            cx.emit(Event::CommandFinished);
-        }
     }
 
-    /// While the shell shows a new prompt, it is the process in front. Remembering it tells later
-    /// whether something else is.
-    ///
-    /// Returns the lines of the command that ended with this prompt.
-    fn notice_shell(&mut self) -> Option<std::ops::RangeInclusive<i32>> {
-        let prompt = &self.last_content.last_prompt;
-        if prompt.is_none() || *prompt == self.noticed_prompt {
-            return None;
+    /// Looks for a new prompt while the terminal is out of sight and so never draws.
+    pub fn notice_finished_unseen(&mut self, cx: &mut Context<Self>) {
+        let term = self.term.clone();
+        self.notice_finished(&term.lock_unfair(), cx);
+    }
+
+    /// A new prompt means that the command before it has finished. The shell is then the process
+    /// in front; remembering it tells later whether something else is.
+    fn notice_finished(&mut self, term: &AlacrittyTerm, cx: &mut Context<Self>) {
+        let prompt = newest_prompt(term);
+        if prompt.is_none() || prompt == self.noticed_prompt {
+            return;
         }
-        self.noticed_prompt = prompt.clone();
+        let follows_a_command = prompt.as_deref().is_some_and(commands::follows_a_command);
+        self.noticed_prompt = prompt;
         self.shell_in_front = self.process_in_front();
-        let [.., command, _] = self.last_content.commands.as_slice() else {
-            return None;
-        };
-        Some(command.lines.clone())
+        let commands = marked_commands(term);
+        if follows_a_command && let [.., command, _] = commands.as_slice() {
+            self.finished_output = Some(lines_text(term, command.lines.clone()));
+            cx.emit(Event::CommandFinished);
+        }
     }
 
     /// The text of the command that finished last, with its prompt. Taken once.
@@ -3348,6 +3347,8 @@ impl Terminal {
         };
 
         let (finished_successfully, task_line, command_line) = task_summary(task, exit_status);
+        self.finished_output = Some(content_text(&self.term.lock_unfair()));
+        cx.emit(Event::CommandFinished);
         let mut lines_to_show = Vec::new();
         if task.spawned_task.show_summary {
             lines_to_show.push(task_line.as_str());
