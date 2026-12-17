@@ -23352,6 +23352,7 @@ dependencies = [
  "telemetry",
  "telemetry_events",
  "tempfile",
+ "terminal",
  "terminal_view",
  "theme",
  "theme_extension",
@@ -23559,6 +23560,15 @@ name = "zed_html"
 version = "0.3.2"
 dependencies = [
  "zed_extension_api 0.7.0",
+]
+
+[[package]]
+name = "zed_next"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "serde_json_lenient",
+ "settings",
 ]
 
 [[package]]
