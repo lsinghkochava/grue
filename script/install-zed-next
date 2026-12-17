@@ -4,10 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 app="/Applications/Zed Next.app"
-if pgrep -f "^$app/Contents/MacOS/zed-next" >/dev/null; then
-    echo "Zed Next is open. Quit it first." >&2
-    exit 1
-fi
+stop_if_open() {
+    if pgrep -f "^$app/Contents/MacOS/zed-next" >/dev/null; then
+        echo "Zed Next is open. Quit it first." >&2
+        exit 1
+    fi
+}
+stop_if_open
 
 features=()
 if ! xcrun metal --version >/dev/null 2>&1; then
@@ -74,6 +77,7 @@ codesign --force --sign - "$contents/MacOS/cli"
 codesign --force --sign - --entitlements "$staging/entitlements.plist" "$staging/Zed Next.app"
 codesign --verify --strict "$staging/Zed Next.app"
 
+stop_if_open
 rm -rf "$app"
 mv "$staging/Zed Next.app" "$app"
 echo "Installed $app ($version)"
