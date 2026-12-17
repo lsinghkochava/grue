@@ -97,6 +97,31 @@ mod tests {
 
 pub const EMPTY_THEME_NAME: &str = "empty-theme";
 
+/// The defaults Zed Next changes for its look, as upstream has them. Upstream's tests describe
+/// behavior under upstream's defaults.
+#[cfg(any(test, feature = "test-support"))]
+fn upstream_look_defaults() -> serde_json::Value {
+    serde_json::json!({
+        "buffer_line_height": "comfortable",
+        "indent_guides": { "enabled": true },
+        "scrollbar": { "show": "auto" },
+        "toolbar": { "breadcrumbs": true, "quick_actions": true },
+        "tab_bar": { "show_nav_history_buttons": true },
+        "title_bar": { "show_worktree_name": true },
+        "project_panel": {
+            "dock": "right",
+            "default_width": 240,
+            "hide_root": false,
+            "git_status_indicator": false,
+            "indent_guides": { "show": "always" }
+        },
+        "outline_panel": { "dock": "right" },
+        "collaboration_panel": { "dock": "right" },
+        "git_panel": { "dock": "right" },
+        "agent": { "dock": "left" }
+    })
+}
+
 /// Settings for visual tests that use proper fonts instead of Courier.
 /// Uses Helvetica Neue for UI (sans-serif) and Menlo for code (monospace),
 /// which are available on all macOS systems.
@@ -105,6 +130,7 @@ pub fn visual_test_settings() -> String {
     let mut value =
         crate::parse_json_with_comments::<serde_json::Value>(crate::default_settings().as_ref())
             .unwrap();
+    util::merge_non_null_json_value_into(upstream_look_defaults(), &mut value);
     util::merge_non_null_json_value_into(
         serde_json::json!({
             "ui_font_family": ".SystemUIFont",
@@ -130,6 +156,7 @@ pub fn test_settings() -> &'static str {
             crate::default_settings().as_ref(),
         )
         .unwrap();
+        util::merge_non_null_json_value_into(upstream_look_defaults(), &mut value);
         #[cfg(not(target_os = "windows"))]
         util::merge_non_null_json_value_into(
             serde_json::json!({

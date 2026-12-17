@@ -19,7 +19,7 @@ use settings::Settings;
 use std::sync::Arc;
 use ui::prelude::*;
 
-pub const HANDLE_HITBOX_SIZE: f32 = 4.0;
+pub const HANDLE_HITBOX_SIZE: f32 = 12.0;
 const HORIZONTAL_MIN_SIZE: f32 = 80.;
 const VERTICAL_MIN_SIZE: f32 = 100.;
 
@@ -221,6 +221,10 @@ impl PaneGroup {
 
     pub fn last_pane(&self) -> Entity<Pane> {
         self.root.last_pane()
+    }
+
+    pub fn top_right_pane(&self) -> Entity<Pane> {
+        self.root.top_right_pane()
     }
 
     pub fn find_pane_in_direction(
@@ -477,6 +481,16 @@ impl Member {
         }
     }
 
+    fn top_right_pane(&self) -> Entity<Pane> {
+        match self {
+            Member::Axis(axis) => match axis.axis {
+                Axis::Horizontal => axis.members.last().unwrap().top_right_pane(),
+                Axis::Vertical => axis.members[0].top_right_pane(),
+            },
+            Member::Pane(pane) => pane.clone(),
+        }
+    }
+
     fn last_pane(&self) -> Entity<Pane> {
         match self {
             Member::Axis(axis) => axis.members.last().unwrap().last_pane(),
@@ -525,10 +539,7 @@ impl Member {
                     .relative()
                     .size_full()
                     .when(is_maximized, |this| {
-                        this.bg(cx.theme().colors().background)
-                            .border_1()
-                            .border_color(cx.theme().colors().border)
-                            .shadow_lg()
+                        this.child(ui::surface::solid_backdrop(cx))
                             .overflow_hidden()
                     })
                     .child(
@@ -1092,8 +1103,6 @@ mod element {
 
     use super::{HANDLE_HITBOX_SIZE, HORIZONTAL_MIN_SIZE, VERTICAL_MIN_SIZE};
 
-    const DIVIDER_SIZE: f32 = 1.0;
-
     pub(super) fn pane_axis(
         axis: Axis,
         basis: usize,
@@ -1141,7 +1150,6 @@ mod element {
 
     struct PaneAxisHandleLayout {
         hitbox: Hitbox,
-        divider_bounds: Bounds<Pixels>,
     }
 
     impl PaneAxisElement {
@@ -1267,16 +1275,8 @@ mod element {
                     .size
                     .apply_along(axis, |_| px(HANDLE_HITBOX_SIZE)),
             };
-            let divider_bounds = Bounds {
-                origin: pane_bounds
-                    .origin
-                    .apply_along(axis, |origin| origin + pane_bounds.size.along(axis)),
-                size: pane_bounds.size.apply_along(axis, |_| px(DIVIDER_SIZE)),
-            };
-
             PaneAxisHandleLayout {
                 hitbox: window.insert_hitbox(handle_bounds, HitboxBehavior::BlockMouse),
-                divider_bounds,
             }
         }
     }
@@ -1468,11 +1468,6 @@ mod element {
                     } else {
                         window.set_cursor_style(cursor_style, &handle.hitbox);
                     }
-
-                    window.paint_quad(gpui::fill(
-                        handle.divider_bounds,
-                        cx.theme().colors().pane_group_border,
-                    ));
 
                     window.on_mouse_event({
                         let dragged_handle = layout.dragged_handle.clone();

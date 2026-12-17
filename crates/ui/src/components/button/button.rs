@@ -1,5 +1,5 @@
 use crate::component_prelude::*;
-use gpui::{AnyElement, AnyView, DefiniteLength};
+use gpui::{AnyElement, AnyView, DefiniteLength, FontWeight};
 use ui_macros::RegisterComponent;
 
 use crate::traits::animation_ext::CommonAnimationExt;
@@ -81,6 +81,7 @@ pub struct Button {
     label: SharedString,
     label_color: Option<Color>,
     label_size: Option<LabelSize>,
+    label_weight: Option<FontWeight>,
     selected_label: Option<SharedString>,
     selected_label_color: Option<Color>,
     start_icon: Option<Icon>,
@@ -106,6 +107,7 @@ impl Button {
             label: label.into(),
             label_color: None,
             label_size: None,
+            label_weight: None,
             selected_label: None,
             selected_label_color: None,
             start_icon: None,
@@ -169,6 +171,12 @@ impl Button {
         listener: impl FnMut(Option<&gpui::accesskit::ActionData>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.base = self.base.on_a11y_action(action, listener);
+        self
+    }
+
+    /// Sets the weight of the button's label.
+    pub fn label_weight(mut self, weight: FontWeight) -> Self {
+        self.label_weight = Some(weight);
         self
     }
 
@@ -514,6 +522,7 @@ impl RenderOnce for Button {
                         Label::new(label)
                             .color(label_color)
                             .size(self.label_size.unwrap_or_default())
+                            .when_some(self.label_weight, |label, weight| label.weight(weight))
                             .when_some(self.alpha, |this, alpha| this.alpha(alpha))
                             .when(self.truncate, |this| this.truncate()),
                     )

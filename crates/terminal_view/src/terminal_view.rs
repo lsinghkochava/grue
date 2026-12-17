@@ -154,6 +154,9 @@ pub enum TerminalMode {
     },
 }
 
+/// Keeps terminal text clear of its card's rounded corners.
+const CARD_PADDING: Pixels = px(12.);
+
 #[derive(Clone)]
 pub enum ContentMode {
     Scrollable,
@@ -1451,7 +1454,9 @@ impl Render for TerminalView {
                 div()
                     .id("terminal-view-container")
                     .size_full()
-                    .bg(cx.theme().colors().editor_background)
+                    .when(!matches!(content_mode, ContentMode::Scrollable), |this| {
+                        this.bg(cx.theme().colors().editor_background)
+                    })
                     .when_some(self.background_corner_radii, |this, radii| {
                         this.rounded_tl(radii.top_left)
                             .rounded_tr(radii.top_right)
@@ -1462,7 +1467,12 @@ impl Render for TerminalView {
                         div()
                             .size_full()
                             .pt(self.content_top_padding)
-                            .bg(cx.theme().colors().terminal_background)
+                            .when(!matches!(content_mode, ContentMode::Scrollable), |this| {
+                                this.bg(cx.theme().colors().terminal_background)
+                            })
+                            .when(matches!(content_mode, ContentMode::Scrollable), |this| {
+                                this.p(CARD_PADDING)
+                            })
                             .rounded_tl(content_corner_radii.top_left)
                             .rounded_tr(content_corner_radii.top_right)
                             .rounded_bl(content_corner_radii.bottom_left)
@@ -3646,7 +3656,7 @@ mod tests {
     #[gpui::test]
     async fn test_short_standalone_terminal_stays_top_anchored_on_resize(cx: &mut TestAppContext) {
         let (bounds, _) = draw_standalone_terminal(b"$ ", cx).await;
-        assert_eq!(bounds.origin.y, px(0.));
+        assert_eq!(bounds.origin.y, CARD_PADDING);
     }
 
     #[gpui::test]
@@ -3659,14 +3669,14 @@ mod tests {
         )
         .await;
         assert!(bounds.origin.y > px(0.));
-        assert_eq!(bounds.bottom(), draw_size.height);
+        assert_eq!(bounds.bottom(), draw_size.height - CARD_PADDING);
     }
 
     #[gpui::test]
     async fn test_short_alt_screen_stays_bottom_anchored_on_resize(cx: &mut TestAppContext) {
         let (bounds, draw_size) = draw_standalone_terminal(b"\x1b[?1049h$ ", cx).await;
         assert!(bounds.origin.y > px(0.));
-        assert_eq!(bounds.bottom(), draw_size.height);
+        assert_eq!(bounds.bottom(), draw_size.height - CARD_PADDING);
     }
 
     #[gpui::test]

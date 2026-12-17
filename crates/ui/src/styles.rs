@@ -5,6 +5,7 @@ mod elevation;
 mod platform;
 mod severity;
 mod spacing;
+pub mod surface;
 mod typography;
 mod units;
 

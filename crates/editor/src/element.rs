@@ -5138,7 +5138,11 @@ impl EditorElement {
     fn paint_background(&self, layout: &EditorLayout, window: &mut Window, cx: &mut App) {
         window.paint_layer(|window| {
             let scroll_top = layout.position_map.scroll_position.y;
-            let gutter_bg = cx.theme().colors().editor_gutter_background;
+            let gutter_bg = if self.style.background.is_transparent() {
+                self.style.background
+            } else {
+                cx.theme().colors().editor_gutter_background
+            };
             window.paint_quad(fill(layout.gutter_hitbox.bounds, gutter_bg));
             window.paint_quad(fill(
                 layout.position_map.text_hitbox.bounds,
@@ -6002,6 +6006,7 @@ impl EditorElement {
                 let invisible_display_ranges = self.paint_highlights(layout, window, cx);
                 self.paint_document_colors(layout, window);
                 self.paint_lines(&invisible_display_ranges, layout, window, cx);
+                self.paint_focus_dimming(layout, window, cx);
                 self.paint_redactions(layout, window);
                 self.paint_navigation_overlays(layout, window, cx);
                 self.paint_cursors(layout, window, cx);
@@ -6064,6 +6069,56 @@ impl EditorElement {
             }
             invisible_display_ranges
         })
+    }
+
+    /// In focus mode, lays a veil over every row outside the function the cursor is in.
+    fn paint_focus_dimming(&self, layout: &EditorLayout, window: &mut Window, cx: &App) {
+        let Some(rows) = self.focused_rows(layout, cx) else {
+            return;
+        };
+        let text = layout.position_map.text_hitbox.bounds;
+        let line_height = layout.position_map.line_height;
+        let scroll_top = layout.position_map.scroll_position.y;
+        let top_of = |row: DisplayRow| {
+            let offset =
+                Pixels::from((row.as_f64() - scroll_top) * ScrollPixelOffset::from(line_height));
+            (text.top() + offset).clamp(text.top(), text.bottom())
+        };
+        let veil = cx.theme().colors().editor_background.opacity(0.72);
+        for (top, bottom) in [
+            (text.top(), top_of(rows.start)),
+            (top_of(rows.end), text.bottom()),
+        ] {
+            if bottom > top {
+                window.paint_quad(fill(
+                    Bounds::from_corners(point(text.left(), top), point(text.right(), bottom)),
+                    veil,
+                ));
+            }
+        }
+    }
+
+    fn focused_rows(&self, layout: &EditorLayout, cx: &App) -> Option<Range<DisplayRow>> {
+        if !workspace::focus_mode(cx) || !matches!(layout.mode, EditorMode::Full { .. }) {
+            return None;
+        }
+        let snapshot = &layout.position_map.snapshot;
+        let buffer = snapshot.buffer_snapshot();
+        let head = self
+            .editor
+            .read(cx)
+            .selections
+            .newest_anchor()
+            .head()
+            .to_offset(buffer);
+        let range = function_around(head, buffer).or_else(|| {
+            let (_, symbols) = buffer.symbols_containing(head, None)?;
+            let range = &symbols.first()?.range;
+            Some(range.start.to_offset(buffer)..range.end.to_offset(buffer))
+        })?;
+        let start = range.start.to_display_point(snapshot).row();
+        let end = range.end.to_display_point(snapshot).row();
+        Some(start..end.next_row())
     }
 
     fn paint_lines(
@@ -10464,6 +10519,19 @@ pub struct EditorLayout {
     content_width: Pixels,
 }
 
+/// The smallest function around `offset` that spans more than one line.
+fn function_around(
+    offset: MultiBufferOffset,
+    buffer: &MultiBufferSnapshot,
+) -> Option<Range<MultiBufferOffset>> {
+    buffer
+        .text_object_ranges(offset..offset, language::TreeSitterOptions::default())
+        .filter(|(_, object)| *object == language::TextObject::AroundFunction)
+        .map(|(range, _)| range)
+        .filter(|range| range.start.to_point(buffer).row < range.end.to_point(buffer).row)
+        .min_by_key(|range| range.end.0 - range.start.0)
+}
+
 impl EditorLayout {
     fn line_end_overshoot(&self) -> Pixels {
         0.15 * self.position_map.line_height
@@ -11773,6 +11841,34 @@ mod tests {
     }
 
     // Regression test for https://github.com/zed-industries/zed/issues/65453.
+    #[gpui::test]
+    async fn focus_mode_keeps_the_function_around_the_cursor(cx: &mut TestAppContext) {
+        init_test(cx, |_| {});
+        let language = std::sync::Arc::new(
+            language::Language::new(
+                language::LanguageConfig::default(),
+                Some(tree_sitter_rust::LANGUAGE.into()),
+            )
+            .with_text_object_query("(function_item) @function.around")
+            .unwrap(),
+        );
+        let text =
+            "const A: u8 = 1;\n\nfn first() {\n    one();\n}\n\nfn second() {\n    two();\n}\n";
+        let buffer = cx.new(|cx| language::Buffer::local(text, cx).with_language(language, cx));
+        cx.run_until_parked();
+        let buffer = cx.new(|cx| MultiBuffer::singleton(buffer, cx));
+        buffer.read_with(cx, |buffer, cx| {
+            let snapshot = buffer.snapshot(cx);
+            let around = |needle: &str| {
+                function_around(MultiBufferOffset(text.find(needle).unwrap()), &snapshot)
+                    .map(|range| text[range.start.0..range.end.0].to_string())
+            };
+            assert_eq!(around("two").unwrap(), "fn second() {\n    two();\n}");
+            assert_eq!(around("one").unwrap(), "fn first() {\n    one();\n}");
+            assert_eq!(around("const"), None);
+        });
+    }
+
     #[gpui::test]
     fn test_highlight_underlines_are_only_hidden_in_minimap(cx: &mut TestAppContext) {
         init_test(cx, |_| {});

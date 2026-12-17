@@ -48,7 +48,7 @@ use theme_settings::ThemeSettings;
 use ui::{
     ContextMenu, ContextMenuEntry, ContextMenuItem, DecoratedIcon, IconButtonShape, IconDecoration,
     IconDecorationKind, Indicator, PopoverMenu, PopoverMenuHandle, Tab, TabBar, TabPosition,
-    Tooltip, prelude::*, right_click_menu,
+    Tooltip, prelude::*, right_click_menu, surface,
 };
 use util::{
     ResultExt, debug_panic, markdown::MarkdownInlineCode, maybe, paths::PathStyle,
@@ -420,6 +420,7 @@ pub struct Pane {
         Option<Arc<dyn Fn(&mut Self, &dyn Any, &mut Window, &mut Context<Self>) -> bool>>,
     can_toggle_zoom: bool,
     should_display_tab_bar: Rc<dyn Fn(&Window, &mut Context<Pane>) -> bool>,
+    hides_single_tab: bool,
     should_display_welcome_page: bool,
     render_tab_bar_buttons: Rc<
         dyn Fn(
@@ -602,6 +603,7 @@ impl Pane {
             can_split_predicate: None,
             can_toggle_zoom: true,
             should_display_tab_bar: Rc::new(|_, cx| TabBarSettings::get_global(cx).show),
+            hides_single_tab: false,
             should_display_welcome_page: false,
             render_tab_bar_buttons: Rc::new(default_render_tab_bar_buttons),
             render_tab_bar: Rc::new(Self::render_tab_bar),
@@ -821,6 +823,11 @@ impl Pane {
 
     pub fn activation_history(&self) -> &[ActivationHistoryEntry] {
         &self.activation_history
+    }
+
+    /// Leaves the tab row out while there is only one tab. Its buttons then show on hover.
+    pub fn set_hides_single_tab(&mut self, hides_single_tab: bool) {
+        self.hides_single_tab = hides_single_tab;
     }
 
     pub fn set_should_display_tab_bar<F>(&mut self, should_display_tab_bar: F)
@@ -3582,6 +3589,14 @@ impl Pane {
         }
     }
 
+    fn view_toggles(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let workspace = self.workspace.upgrade()?;
+        let workspace = workspace.read(cx);
+        workspace
+            .is_top_right_pane(&cx.entity())
+            .then(|| crate::view_toggles::view_toggles(workspace, cx).into_any_element())
+    }
+
     fn configure_tab_bar_start(
         &mut self,
         tab_bar: TabBar,
@@ -3603,12 +3618,16 @@ impl Pane {
                 if self.show_tab_bar_buttons {
                     let render_tab_buttons = self.render_tab_bar_buttons.clone();
                     let (left_children, right_children) = render_tab_buttons(self, window, cx);
-                    tab_bar
-                        .start_children(left_children)
-                        .end_children(right_children)
+                    tab_bar.start_children(left_children).end_children(
+                        right_children
+                            .map(|buttons| div().visible_on_hover("tab_bar").child(buttons)),
+                    )
                 } else {
                     tab_bar
                 }
+            })
+            .when_some(self.view_toggles(cx), |tab_bar, toggles| {
+                tab_bar.end_child(toggles)
             })
     }
 
@@ -3646,7 +3665,8 @@ impl Pane {
                             .border_color(cx.theme().colors().border)
                     })
             }))
-            .child(self.render_unpinned_tabs_container(unpinned_tabs, tab_count, cx));
+            .child(self.render_unpinned_tabs_container(unpinned_tabs, cx))
+            .rest(self.render_tab_bar_drop_target(tab_count, cx));
         tab_bar.into_any_element()
     }
 
@@ -3673,20 +3693,19 @@ impl Pane {
                     .id("pinned_tabs_row")
                     .debug_selector(|| "pinned_tabs_row".into())
                     .overflow_x_scroll()
-                    .w_full()
-                    .children(pinned_tabs)
-                    .child(self.render_pinned_tab_bar_drop_target(cx)),
-            );
+                    .min_w_0()
+                    .children(pinned_tabs),
+            )
+            .rest(self.render_pinned_tab_bar_drop_target(cx));
         v_flex()
             .w_full()
             .flex_none()
+            .gap_1p5()
             .child(pinned_tab_bar)
             .child(
-                TabBar::new("unpinned_tab_bar").child(self.render_unpinned_tabs_container(
-                    unpinned_tabs,
-                    tab_count,
-                    cx,
-                )),
+                TabBar::new("unpinned_tab_bar")
+                    .child(self.render_unpinned_tabs_container(unpinned_tabs, cx))
+                    .rest(self.render_tab_bar_drop_target(tab_count, cx)),
             )
             .into_any_element()
     }
@@ -3694,19 +3713,17 @@ impl Pane {
     fn render_unpinned_tabs_container(
         &mut self,
         unpinned_tabs: Vec<AnyElement>,
-        tab_count: usize,
         cx: &mut Context<Pane>,
     ) -> impl IntoElement {
         h_flex()
             .id("unpinned tabs")
             .overflow_x_scroll()
-            .w_full()
+            .min_w_0()
             .track_scroll(&self.tab_bar_scroll_handle)
             .on_scroll(cx.listener(|this, _, _, _| {
                 this.suppress_scroll = true;
             }))
             .children(unpinned_tabs)
-            .child(self.render_tab_bar_drop_target(tab_count, cx))
     }
 
     fn render_tab_bar_drop_target(
@@ -3763,8 +3780,6 @@ impl Pane {
             .min_w_6()
             .h(Tab::container_height(cx))
             .flex_grow_1()
-            .border_l_1()
-            .border_color(cx.theme().colors().border)
             // HACK: This empty child is currently necessary to force the drop target to appear
             // despite us setting a min width above.
             .child("")
@@ -4434,7 +4449,18 @@ impl Render for Pane {
             .contribute_context(&mut key_context, cx);
 
         let should_display_tab_bar = self.should_display_tab_bar.clone();
-        let display_tab_bar = should_display_tab_bar(window, cx);
+        let display_tab_bar =
+            should_display_tab_bar(window, cx) && !(self.hides_single_tab && self.items.len() < 2);
+        let hover_buttons =
+            (self.hides_single_tab && !display_tab_bar && self.show_tab_bar_buttons)
+                .then(|| (self.render_tab_bar_buttons.clone())(self, window, cx).1)
+                .flatten();
+        // A panel along the bottom leaves room above it for the grip that resizes it.
+        let space_above = match (self.hides_single_tab, display_tab_bar) {
+            (true, true) => px(22.),
+            (true, false) => px(26.),
+            (false, _) => px(14.),
+        };
         let Some(project) = self.project.upgrade() else {
             return div().track_focus(&self.focus_handle(cx));
         };
@@ -4606,13 +4632,26 @@ impl Render for Pane {
                     cx.propagate();
                 }
             }))
+            .px(surface::HALF_GAP)
+            .pb(surface::HALF_GAP)
             .when(self.active_item().is_some() && display_tab_bar, |pane| {
-                pane.child((self.render_tab_bar.clone())(self, window, cx))
+                pane.child(
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .pt(space_above)
+                        .pb(px(14.))
+                        .child((self.render_tab_bar.clone())(self, window, cx)),
+                )
+            })
+            .when(self.active_item().is_none() || !display_tab_bar, |pane| {
+                pane.pt(space_above)
             })
             .child({
                 let has_worktrees = project.read(cx).visible_worktrees(cx).next().is_some();
                 // main content
-                div()
+                surface::card(cx)
+                    .py(px(6.))
                     .flex_1()
                     .relative()
                     .group("")
@@ -4661,6 +4700,19 @@ impl Render for Pane {
                             }
                         }
                         .focus_follows_mouse(self.focus_follows_mouse, cx)
+                    })
+                    .when_some(hover_buttons, |div, buttons| {
+                        div.child(
+                            h_flex()
+                                .absolute()
+                                .top(px(8.))
+                                .right(px(10.))
+                                .p_0p5()
+                                .rounded(px(8.))
+                                .bg(cx.theme().colors().elevated_surface_background)
+                                .visible_on_hover("")
+                                .child(buttons),
+                        )
                     })
                     .child(
                         // drag target
@@ -8820,8 +8872,11 @@ mod tests {
         // Assert
         let tab_bar_scroll_handle =
             pane.update_in(cx, |pane, _window, _cx| pane.tab_bar_scroll_handle.clone());
-        assert_eq!(tab_bar_scroll_handle.children_count(), 6);
+        assert_eq!(tab_bar_scroll_handle.children_count(), 5);
         let tab_bounds = cx.debug_bounds("TAB-4").unwrap();
+        // The buttons beside the tabs show while the pointer is over the row.
+        cx.simulate_mouse_move(tab_bounds.center(), None, Modifiers::default());
+        cx.run_until_parked();
         let new_tab_button_bounds = cx.debug_bounds("ICON-Plus").unwrap();
         let scroll_bounds = tab_bar_scroll_handle.bounds();
         let scroll_offset = tab_bar_scroll_handle.offset();

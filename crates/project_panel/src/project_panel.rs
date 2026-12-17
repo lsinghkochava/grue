@@ -6221,7 +6221,7 @@ impl ProjectPanel {
                 None => item_colors.focused,
             }
         } else {
-            bg_color
+            gpui::transparent_black()
         };
 
         let border_hover_color = if show_focused_border {
@@ -6230,7 +6230,7 @@ impl ProjectPanel {
                 None => item_colors.focused,
             }
         } else {
-            bg_hover_color
+            gpui::transparent_black()
         };
 
         let folded_directory_drag_target = self.folded_directory_drag_target;
@@ -6305,10 +6305,9 @@ impl ProjectPanel {
                 },
             )
             .cursor_pointer()
-            .rounded_none()
+            .rounded(px(8.))
             .bg(bg_color)
             .border_1()
-            .border_r_2()
             .border_color(border_color)
             .hover(|style| style.bg(bg_hover_color).border_color(border_hover_color))
             .when(is_sticky, |this| this.block_mouse_except_scroll())
@@ -6818,10 +6817,13 @@ impl ProjectPanel {
                         }
                     })
                     .child(if show_editor {
-                        h_flex().h_6().w_full().child(self.filename_editor.clone())
+                        h_flex()
+                            .h(px(28.))
+                            .w_full()
+                            .child(self.filename_editor.clone())
                     } else {
                         h_flex()
-                            .h_6()
+                            .h(px(28.))
                             .map(|this| match self.state.ancestors.get(&entry_id) {
                                 Some(folded_ancestors) => {
                                     this.children(self.render_folder_elements(
@@ -6846,7 +6848,8 @@ impl ProjectPanel {
                                         .single_line()
                                         .color(filename_text_color)
                                         .when(
-                                            settings.bold_folder_labels && kind.is_dir(),
+                                            is_marked
+                                                || settings.bold_folder_labels && kind.is_dir(),
                                             |this| this.weight(FontWeight::SEMIBOLD),
                                         )
                                         .into_any_element(),
@@ -7240,7 +7243,16 @@ impl ProjectPanel {
             chevron.is_none() && folder_indicator.shows_chevron() && folder_indicator.shows_icon();
 
         let filename_text_color =
-            entry_git_aware_label_color(git_status, entry.is_ignored, is_marked);
+            match entry_git_aware_label_color(git_status, entry.is_ignored, is_marked) {
+                // The letter at the end of the row already says it changed.
+                Color::Modified | Color::Created
+                    if ProjectPanelSettings::get_global(cx).git_status_indicator =>
+                {
+                    Color::Default
+                }
+                Color::Muted => Color::Default,
+                color => color,
+            };
 
         let is_cut = self
             .clipboard
@@ -7997,6 +8009,7 @@ impl Render for ProjectPanel {
                                     sticky_items
                                 })
                             })
+                            .px_3()
                             .with_sizing_behavior(ListSizingBehavior::Infer)
                             .with_horizontal_sizing_behavior(if horizontal_scroll {
                                 ListHorizontalSizingBehavior::Unconstrained

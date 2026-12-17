@@ -10,6 +10,7 @@ pub struct TabBar {
     start_children: SmallVec<[AnyElement; 2]>,
     children: SmallVec<[AnyElement; 2]>,
     end_children: SmallVec<[AnyElement; 2]>,
+    rest: Option<AnyElement>,
     scroll_handle: Option<ScrollHandle>,
 }
 
@@ -20,6 +21,7 @@ impl TabBar {
             start_children: SmallVec::new(),
             children: SmallVec::new(),
             end_children: SmallVec::new(),
+            rest: None,
             scroll_handle: None,
         }
     }
@@ -31,6 +33,12 @@ impl TabBar {
 
     pub fn start_children_mut(&mut self) -> &mut SmallVec<[AnyElement; 2]> {
         &mut self.start_children
+    }
+
+    /// Fills the empty part of the bar, right of the tabs.
+    pub fn rest(mut self, rest: impl IntoElement) -> Self {
+        self.rest = Some(rest.into_any_element());
+        self
     }
 
     pub fn start_child(mut self, start_child: impl IntoElement) -> Self
@@ -91,61 +99,53 @@ impl ParentElement for TabBar {
 
 impl RenderOnce for TabBar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        div()
+        h_flex()
             .id(self.id)
             .group("tab_bar")
-            .flex()
             .flex_none()
             .w_full()
             .h(Tab::container_height(cx))
-            .bg(cx.theme().colors().tab_bar_background)
+            .gap(DynamicSpacing::Base06.rems(cx))
             .when(!self.start_children.is_empty(), |this| {
                 this.child(
                     h_flex()
                         .flex_none()
-                        .gap(DynamicSpacing::Base04.rems(cx))
-                        .px(DynamicSpacing::Base06.rems(cx))
-                        .border_b_1()
-                        .border_r_1()
-                        .border_color(cx.theme().colors().border)
+                        .gap(DynamicSpacing::Base02.rems(cx))
                         .children(self.start_children),
                 )
             })
             .child(
-                div()
-                    .relative()
-                    .flex_1()
+                h_flex()
+                    .id("tabs")
+                    .min_w_0()
                     .h_full()
-                    .overflow_x_hidden()
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_full()
-                            .border_b_1()
-                            .border_color(cx.theme().colors().border),
-                    )
-                    .child(
-                        h_flex()
-                            .id("tabs")
-                            .flex_grow_1()
-                            .overflow_x_scroll()
-                            .when_some(self.scroll_handle, |cx, scroll_handle| {
-                                cx.track_scroll(&scroll_handle)
-                            })
-                            .children(self.children),
-                    ),
+                    .p(px(3.))
+                    .rounded(px(9.))
+                    .bg(cx.theme().colors().element_background)
+                    .overflow_x_scroll()
+                    .when_some(self.scroll_handle, |this, scroll_handle| {
+                        this.track_scroll(&scroll_handle)
+                    })
+                    .children(self.children),
+            )
+            .child(
+                div()
+                    .id("tab_bar_rest")
+                    .flex_1()
+                    .min_w_6()
+                    .h_full()
+                    .on_mouse_move(|event, window, _| {
+                        if event.dragging() {
+                            window.start_window_move();
+                        }
+                    })
+                    .children(self.rest),
             )
             .when(!self.end_children.is_empty(), |this| {
                 this.child(
                     h_flex()
                         .flex_none()
-                        .gap(DynamicSpacing::Base04.rems(cx))
-                        .px(DynamicSpacing::Base06.rems(cx))
-                        .border_color(cx.theme().colors().border)
-                        .border_b_1()
-                        .border_l_1()
+                        .gap(DynamicSpacing::Base02.rems(cx))
                         .children(self.end_children),
                 )
             })

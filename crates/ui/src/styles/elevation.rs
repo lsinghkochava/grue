@@ -1,6 +1,6 @@
 use std::fmt::{self, Display, Formatter};
 
-use gpui::{App, BoxShadow, Hsla, hsla, px};
+use gpui::{App, BoxShadow, Hsla, Pixels, hsla, px};
 use theme::{ActiveTheme, Appearance};
 
 /// Today, elevation is primarily used to add shadows to elements, and set the correct background for elements like buttons.
@@ -38,46 +38,27 @@ impl Display for ElevationIndex {
 }
 
 impl ElevationIndex {
-    /// Returns an appropriate shadow for the given elevation index.
-    pub fn shadow(self, cx: &App) -> Vec<BoxShadow> {
-        let is_light = cx.theme().appearance() == Appearance::Light;
-
+    /// Floating surfaces are rounder the higher they float.
+    pub fn corner_radius(self) -> Pixels {
         match self {
-            ElevationIndex::Surface => vec![],
-            ElevationIndex::EditorSurface => vec![],
-
-            ElevationIndex::ElevatedSurface => vec![
-                BoxShadow::new(px(0.), px(2.), hsla(0., 0., 0., 0.12)).blur_radius(px(3.)),
-                BoxShadow::new(
-                    px(0.),
-                    px(1.),
-                    hsla(0., 0., 0., if is_light { 0.03 } else { 0.06 }),
-                ),
-            ],
-
-            ElevationIndex::ModalSurface => vec![
-                BoxShadow::new(
-                    px(0.),
-                    px(2.),
-                    hsla(0., 0., 0., if is_light { 0.06 } else { 0.12 }),
-                )
-                .blur_radius(px(3.)),
-                BoxShadow::new(
-                    px(0.),
-                    px(3.),
-                    hsla(0., 0., 0., if is_light { 0.06 } else { 0.08 }),
-                )
-                .blur_radius(px(6.)),
-                BoxShadow::new(px(0.), px(6.), hsla(0., 0., 0., 0.04)).blur_radius(px(12.)),
-                BoxShadow::new(
-                    px(0.),
-                    px(1.),
-                    hsla(0., 0., 0., if is_light { 0.04 } else { 0.12 }),
-                ),
-            ],
-
-            _ => vec![],
+            ElevationIndex::ModalSurface => crate::surface::CARD_RADIUS,
+            ElevationIndex::ElevatedSurface => px(12.),
+            _ => px(8.),
         }
+    }
+
+    /// One soft, deep shadow for whatever floats.
+    pub fn shadow(self, cx: &App) -> Vec<BoxShadow> {
+        let strength = match cx.theme().appearance() {
+            Appearance::Light => 0.16,
+            Appearance::Dark => 0.5,
+        };
+        let (offset, blur) = match self {
+            ElevationIndex::ElevatedSurface => (px(8.), px(24.)),
+            ElevationIndex::ModalSurface => (px(22.), px(60.)),
+            _ => return Vec::new(),
+        };
+        vec![BoxShadow::new(px(0.), offset, hsla(0., 0., 0., strength)).blur_radius(blur)]
     }
 
     /// Returns the background color for the given elevation index.

@@ -22,7 +22,8 @@ use terminal_view::{TerminalView, terminal_panel::TerminalPanel};
 use util::rel_path::rel_path;
 use workspace::{AppState, MultiWorkspace, Workspace, pane};
 
-const MOCKUP_TABS: [&str; 3] = [
+const MOCKUP_TABS: [&str; 4] = [
+    "ratelimit/limiter.go",
     "ratelimit/limiter_test.go",
     "ratelimit/middleware.go",
     "ratelimit/limiter.go",
@@ -50,6 +51,7 @@ enum Arrange {
     ZoomTerminal,
     ManyTabs,
     Palette,
+    Focus,
 }
 
 const SCENES: &[Scene] = &[
@@ -96,6 +98,13 @@ const SCENES: &[Scene] = &[
         arrange: Arrange::Palette,
     },
     Scene {
+        name: "focus",
+        files: &MOCKUP_TABS,
+        terminal: true,
+        sidebar: true,
+        arrange: Arrange::Focus,
+    },
+    Scene {
         name: "markdown",
         files: &["config.yaml", "README.md"],
         terminal: false,
@@ -117,6 +126,14 @@ pub fn run(output: PathBuf) -> Result<()> {
     for (theme, suffix) in [
         ("Zed Next Dark", "dark"),
         ("Zed Next Light", "light"),
+        ("Zed Next Ember", "ember"),
+        ("Zed Next Tide", "tide"),
+        ("Zed Next Dusk", "dusk"),
+        ("Zed Next Midnight", "midnight"),
+        ("Zed Next Cobalt", "cobalt"),
+        ("Zed Next Glacier", "glacier"),
+        ("Zed Next Steel", "steel"),
+        ("Zed Next Sky", "sky"),
         ("One Dark", "one-dark"),
     ] {
         cx.update(|cx| {
@@ -127,7 +144,7 @@ pub fn run(output: PathBuf) -> Result<()> {
             })
         })?;
         for scene in SCENES {
-            if suffix == "one-dark" && scene.name != "editor"
+            if !["dark", "light"].contains(&suffix) && scene.name != "editor"
                 || only.as_ref().is_some_and(|only| only != scene.name)
             {
                 continue;
@@ -135,8 +152,17 @@ pub fn run(output: PathBuf) -> Result<()> {
             let name = format!("{}-{suffix}.png", scene.name);
             let window = open(scene, &project, &app_state, &mut cx)
                 .with_context(|| format!("setting up {name}"))?;
-            over_black(screenshot::capture(window.into(), &mut cx)?).save(output.join(&name))?;
+            over_desktop(
+                screenshot::capture(window.into(), &mut cx)?,
+                ["light", "sky"].contains(&suffix),
+            )
+            .save(output.join(&name))?;
             println!("{name}");
+            if scene.arrange == Arrange::Focus {
+                window.update(&mut cx, |_, window, cx| {
+                    window.dispatch_action(Box::new(workspace::ToggleFocusMode), cx)
+                })?;
+            }
             cx.update_window(window.into(), |_, window, _| window.remove_window())?;
             cx.run_until_parked();
         }
@@ -144,12 +170,14 @@ pub fn run(output: PathBuf) -> Result<()> {
     Ok(())
 }
 
-/// In full screen there is nothing behind the window, so the photos show it on black.
-fn over_black(mut photo: image::RgbaImage) -> image::RgbaImage {
+/// Puts a plain desktop behind the window: black, or pale for the light theme.
+fn over_desktop(mut photo: image::RgbaImage, pale: bool) -> image::RgbaImage {
+    let desktop: [u32; 3] = if pale { [228, 235, 245] } else { [0, 0, 0] };
     for pixel in photo.pixels_mut() {
         let alpha = pixel[3] as u32;
         for channel in 0..3 {
-            pixel[channel] = (pixel[channel] as u32 * alpha / 255) as u8;
+            pixel[channel] =
+                ((pixel[channel] as u32 * alpha + desktop[channel] * (255 - alpha)) / 255) as u8;
         }
         pixel[3] = 255;
     }
@@ -397,28 +425,24 @@ fn open(
         })
     })?;
     if scene.terminal {
+        window.update(cx, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                workspace.open_panel::<TerminalPanel>(window, cx)
+            })
+        })?;
+        settle(cx);
         open_terminal(window, &workspace, cx)?;
     }
     settle(cx);
 
     window.update(cx, |_, window, cx| match scene.arrange {
-        Arrange::Split => workspace.update(cx, |workspace, cx| {
-            let pane = workspace.active_pane().clone();
-            let item = pane.read(cx).active_item().and_then(|item| {
-                item.clone_on_split(None, window, cx)
-                    .now_or_never()
-                    .flatten()
-            });
-            let new_pane = workspace.split_pane(pane, workspace::SplitDirection::Right, window, cx);
-            if let Some(item) = item {
-                new_pane.update(cx, |pane, cx| {
-                    pane.add_item(item, true, true, None, window, cx)
-                });
-            }
-        }),
+        Arrange::Split => {
+            window.dispatch_action(Box::new(workspace::pane::SplitRight::default()), cx);
+        }
         Arrange::Palette => {
             window.dispatch_action(Box::new(zed_actions::command_palette::Toggle), cx)
         }
+        Arrange::Focus => window.dispatch_action(Box::new(workspace::ToggleFocusMode), cx),
         Arrange::ZoomTerminal => {
             window.dispatch_action(Box::new(workspace::ToggleZoom), cx);
         }

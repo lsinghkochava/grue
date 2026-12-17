@@ -325,6 +325,22 @@ impl Render for TitleBar {
             }
         }
 
+        let in_sidebar = self
+            .workspace
+            .upgrade()
+            .is_some_and(|workspace| workspace.read(cx).title_is_in_sidebar(cx));
+        if in_sidebar && !show_menus {
+            return self
+                .render_sidebar_header(
+                    project_name,
+                    repository.filter(|_| is_git_enabled),
+                    linked_worktree_name,
+                    window,
+                    cx,
+                )
+                .into_any_element();
+        }
+
         children.push(
             h_flex()
                 .h_full()
@@ -811,6 +827,63 @@ impl TitleBar {
         )
     }
 
+    /// The title bar's contents, stacked to fit the top of the sidebar.
+    fn render_sidebar_header(
+        &mut self,
+        project_name: Option<SharedString>,
+        repository: Option<Entity<project::git_store::Repository>>,
+        linked_worktree_name: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let settings = *TitleBarSettings::get_global(cx);
+        let signed_in = self.user_store.read(cx).current_user().is_some();
+        let full_screen = window.is_fullscreen() || window.is_simple_fullscreen();
+        v_flex()
+            .id("sidebar-header")
+            .w_full()
+            .pb_3()
+            .on_mouse_move(|event, window, _| {
+                if event.dragging() {
+                    window.start_window_move();
+                }
+            })
+            .on_click(|event, window, _| {
+                if event.click_count() == 2 {
+                    window.titlebar_double_click();
+                }
+            })
+            .child(
+                h_flex()
+                    .w_full()
+                    .h(if full_screen { px(12.) } else { px(44.) })
+                    .pr_2()
+                    .justify_end()
+                    .when(!full_screen, |this| {
+                        this.child(self.render_call_controls(window, cx))
+                            .child(self.update_version.clone())
+                            .when(settings.show_user_menu && signed_in, |this| {
+                                this.child(self.render_user_menu_button(cx))
+                            })
+                    }),
+            )
+            .child(
+                v_flex()
+                    .px(px(18.))
+                    .items_start()
+                    .children(self.render_restricted_mode(cx))
+                    .children(self.render_project_host(cx))
+                    .child(self.render_project_name(project_name, window, cx))
+                    .when_some(repository, |this, repository| {
+                        this.children(self.render_worktree_and_branch(
+                            repository,
+                            linked_worktree_name,
+                            cx,
+                        ))
+                    }),
+            )
+    }
+
     fn render_project_name(
         &self,
         name: Option<SharedString>,
@@ -853,6 +926,10 @@ impl TitleBar {
             .map(|w| w.read(cx).focus_handle(cx))
             .unwrap_or_else(|| cx.focus_handle());
 
+        let in_sidebar = workspace
+            .upgrade()
+            .is_some_and(|workspace| workspace.read(cx).title_is_in_sidebar(cx));
+
         let window_project_groups: Vec<_> = self
             .multi_workspace
             .as_ref()
@@ -873,7 +950,14 @@ impl TitleBar {
             })
             .trigger_with_tooltip(
                 Button::new("project_name_trigger", display_name)
-                    .label_size(LabelSize::Small)
+                    .label_size(if in_sidebar {
+                        LabelSize::Custom(rems_from_px(17_f32))
+                    } else {
+                        LabelSize::Small
+                    })
+                    .when(in_sidebar, |this| {
+                        this.label_weight(gpui::FontWeight::SEMIBOLD)
+                    })
                     .tab_index(0isize)
                     .when(self.worktree_count(cx) > 1, |this| {
                         this.end_icon(

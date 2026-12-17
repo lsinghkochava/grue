@@ -25,6 +25,7 @@ pub mod tasks;
 mod theme_preview;
 mod toast_layer;
 mod toolbar;
+mod view_toggles;
 pub mod welcome;
 pub mod workspace_error;
 mod workspace_settings;
@@ -40,6 +41,7 @@ pub use multi_workspace::{
 pub use path_list::{PathList, SerializedPathList};
 pub use remote::RemoteConnectionIdentity;
 pub use toast_layer::{ToastAction, ToastLayer, ToastView};
+pub use view_toggles::{ToggleFocusMode, focus_mode};
 
 use agent_settings::AgentSettings;
 use anyhow::{Context as _, Result, anyhow};
@@ -1047,6 +1049,7 @@ pub fn init(app_state: Arc<AppState>, cx: &mut App) {
     component::init();
     theme_preview::init(cx);
     toast_layer::init(cx);
+    view_toggles::init(cx);
     history_manager::init(app_state.fs.clone(), cx);
 
     cx.on_app_quit(flush_windows_serialization_on_quit).detach();
@@ -3721,6 +3724,17 @@ impl Workspace {
         .detach();
 
         rx
+    }
+
+    /// The pane in the window's top right corner, which carries the view toggles.
+    pub(crate) fn is_top_right_pane(&self, pane: &Entity<Pane>) -> bool {
+        self.center.top_right_pane() == *pane
+    }
+
+    /// Whether the project name and branch sit at the top of the sidebar instead of in a bar of
+    /// their own. A maximised panel covers the sidebar, so the bar comes back then.
+    pub fn title_is_in_sidebar(&self, cx: &App) -> bool {
+        self.zoomed.is_none() && self.left_dock.read(cx).is_open()
     }
 
     pub fn titlebar_item(&self) -> Option<AnyView> {
@@ -9197,7 +9211,25 @@ impl Workspace {
             .flex()
             .overflow_hidden()
             .flex_none()
-            .child(dock.clone())
+            .map(|this| {
+                if position == DockPosition::Left && self.title_is_in_sidebar(cx) {
+                    this.child(
+                        v_flex()
+                            .size_full()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w_full()
+                                    .children(self.titlebar_item.clone()),
+                            )
+                            .child(div().flex_1().min_h_0().w_full().child(dock.clone())),
+                    )
+                } else if position == DockPosition::Bottom {
+                    this.px(ui::surface::HALF_GAP).child(dock.clone())
+                } else {
+                    this.child(dock.clone())
+                }
+            })
             .children(leader_border);
 
         // Apply sizing only when the dock is open. When closed the dock is still
@@ -9404,6 +9436,7 @@ impl Workspace {
                 this.track_focus(&self.region_focus_handles.editor)
             })
             .size_full()
+            .px(ui::surface::HALF_GAP)
             .child(self.center.render(
                 self.zoomed.as_ref(),
                 self.maximized_pane.as_ref(),
@@ -10418,42 +10451,48 @@ impl Render for Workspace {
             .items_start()
             .text_color(colors.text)
             .overflow_hidden()
+            .child(ui::surface::backdrop(window, cx))
             // Expose the title bar as an ARIA toolbar so region navigation
             // (FocusNextPart) can reach the top bar's controls and assistive
             // technology announces it as a toolbar. The contained controls form
             // a tab group: region navigation lands on the first control (per
             // the ARIA toolbar pattern), Tab steps through them, and arrow keys
             // move between them once focus is inside.
-            .when_some(self.titlebar_item.clone(), |this, item| {
-                this.child(
-                    div()
-                        .id("titlebar-region")
-                        .track_focus(&self.titlebar_focus_handle)
-                        .tab_group()
-                        .role(gpui::Role::Toolbar)
-                        .aria_label("Title bar")
-                        .on_key_down(cx.listener(
-                            |workspace, event: &gpui::KeyDownEvent, window, cx| {
-                                if event.keystroke.modifiers.modified() {
-                                    return;
-                                }
-                                match event.keystroke.key.as_str() {
-                                    "right" => {
-                                        workspace.move_titlebar_item_focus(true, window, cx);
-                                        cx.stop_propagation();
+            .when_some(
+                self.titlebar_item
+                    .clone()
+                    .filter(|_| !self.title_is_in_sidebar(cx)),
+                |this, item| {
+                    this.child(
+                        div()
+                            .id("titlebar-region")
+                            .track_focus(&self.titlebar_focus_handle)
+                            .tab_group()
+                            .role(gpui::Role::Toolbar)
+                            .aria_label("Title bar")
+                            .on_key_down(cx.listener(
+                                |workspace, event: &gpui::KeyDownEvent, window, cx| {
+                                    if event.keystroke.modifiers.modified() {
+                                        return;
                                     }
-                                    "left" => {
-                                        workspace.move_titlebar_item_focus(false, window, cx);
-                                        cx.stop_propagation();
+                                    match event.keystroke.key.as_str() {
+                                        "right" => {
+                                            workspace.move_titlebar_item_focus(true, window, cx);
+                                            cx.stop_propagation();
+                                        }
+                                        "left" => {
+                                            workspace.move_titlebar_item_focus(false, window, cx);
+                                            cx.stop_propagation();
+                                        }
+                                        _ => {}
                                     }
-                                    _ => {}
-                                }
-                            },
-                        ))
-                        .w_full()
-                        .child(item),
-                )
-            })
+                                },
+                            ))
+                            .w_full()
+                            .child(item),
+                    )
+                },
+            )
             .children(self.window_tabs_item.clone())
             .on_modifiers_changed(move |_, _, cx| {
                 for &id in &notification_entities {
@@ -10470,16 +10509,12 @@ impl Render for Workspace {
                     .child(
                         div()
                             .id("workspace")
-                            .bg(colors.background)
                             .relative()
                             .flex_1()
                             .w_full()
                             .flex()
                             .flex_col()
                             .overflow_hidden()
-                            .border_t_1()
-                            .border_b_1()
-                            .border_color(colors.border)
                             .child({
                                 let this = cx.entity();
                                 canvas(
@@ -10828,28 +10863,16 @@ impl Render for Workspace {
                                         })
                                         .into_any_element(),
                                 };
-                                let overlay = div()
-                                    .occlude()
-                                    .absolute()
-                                    .overflow_hidden()
-                                    .border_color(colors.border)
-                                    .bg(colors.background)
-                                    .child(zoomed_element)
-                                    .inset_0()
-                                    .shadow_lg();
-
-                                if !WorkspaceSettings::get_global(cx).zoomed_padding {
-                                    return Some(overlay);
-                                }
-
-                                Some(match self.zoomed_position {
-                                    Some(DockPosition::Left) => overlay.right_2().border_r_1(),
-                                    Some(DockPosition::Right) => overlay.left_2().border_l_1(),
-                                    Some(DockPosition::Bottom) => overlay.top_2().border_t_1(),
-                                    None => {
-                                        overlay.top_2().bottom_2().left_2().right_2().border_1()
-                                    }
-                                })
+                                Some(
+                                    div()
+                                        .occlude()
+                                        .absolute()
+                                        .inset_0()
+                                        .overflow_hidden()
+                                        .px(ui::surface::HALF_GAP)
+                                        .child(ui::surface::solid_backdrop(cx))
+                                        .child(div().relative().size_full().child(zoomed_element)),
+                                )
                             }))
                             .children(self.render_notifications(window, cx)),
                     )
@@ -14563,7 +14586,10 @@ mod tests {
             });
         });
         cx.executor().run_until_parked();
-        assert_eq!(cx.window_title().as_deref(), Some("Zed — root1, root2"));
+        assert_eq!(
+            cx.window_title().as_deref(),
+            Some("Zed Next — root1, root2")
+        );
 
         let item = cx.new(|cx| {
             TestItem::new(cx).with_project_items(&[TestProjectItem::new_in_worktree(
@@ -14580,7 +14606,7 @@ mod tests {
         let expected_file_path = path!("/root1/src/one.txt");
         assert_eq!(
             cx.window_title().as_deref(),
-            Some(format!("Zed — root1, root2 — one — {expected_file_path}").as_str())
+            Some(format!("Zed Next — root1, root2 — one — {expected_file_path}").as_str())
         );
     }
 
@@ -21067,8 +21093,8 @@ mod tests {
             parsed["theme"],
             serde_json::json!({
                 "mode": "system",
-                "light": "One Light",
-                "dark": "One Dark"
+                "light": settings::DEFAULT_LIGHT_THEME,
+                "dark": settings::DEFAULT_DARK_THEME
             })
         );
 

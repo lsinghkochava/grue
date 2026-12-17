@@ -143,6 +143,7 @@ pub enum IconName {
     Filter,
     FilterFunnel,
     Flame,
+    Focus,
     FoldVertical,
     Folder,
     FolderAdd,
