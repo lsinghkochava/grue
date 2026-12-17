@@ -3,7 +3,7 @@
 A personal, macOS-only fork of Zed that looks and moves like an Apple app. Zed's own guidelines follow below.
 
 * Design and plans: `~/Documents/projects/plans/code-editor/` (`design.md`, `plan-*.md`). The design wins over habit.
-* Local only: never push, never change the `upstream` remote, commit only with Lovepreet's go-ahead.
+* Push only to `origin`, a private repo, and never force push. Never change the `upstream` remote. Commit and push only with Lovepreet's go-ahead.
 * Upstream stable release branches are merged, never rebased. Put new code in new files or crates and keep edits to Zed's files small.
 * Stock Zed runs beside this app every day. Never write to its data, settings or keychain entries.
 * Don't test or restyle Windows and Linux code, and leave it as upstream wrote it.
