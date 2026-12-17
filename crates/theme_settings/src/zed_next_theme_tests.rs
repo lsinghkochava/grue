@@ -30,7 +30,13 @@ fn syntax_color(style: &Value, key: &str) -> Rgba {
 const SYNTAX: &[(&str, &[&str], &str, &str)] = &[
     (
         "keywords",
-        &["keyword", "operator", "preproc", "tag"],
+        &[
+            "keyword",
+            "operator",
+            "preproc",
+            "tag",
+            "punctuation.special",
+        ],
         "#ff5f75",
         "#cb1f3f",
     ),
@@ -72,14 +78,14 @@ const SYNTAX: &[(&str, &[&str], &str, &str)] = &[
             "punctuation",
             "punctuation.bracket",
             "punctuation.delimiter",
-            "punctuation.special",
         ],
         "#9a9ea5",
         "#69717b",
     ),
+    ("fields", &["property"], "#c5d3ff", "#34467e"),
     (
         "plain",
-        &["variable", "property", "embedded", "primary"],
+        &["variable", "embedded", "primary"],
         "#e3e3e3",
         "#1f1f1f",
     ),
@@ -108,22 +114,26 @@ fn zed_next_theme_matches_design() {
     }
 
     for (name, background, light) in [
-        ("Zed Next Dark", "#0b0c0feb", false),
-        ("Zed Next Light", "#f8fafdeb", true),
+        ("Zed Next Dark", "#10183aeb", false),
+        ("Zed Next Light", "#dfe9fbeb", true),
     ] {
         let style = style(name);
         assert_eq!(style["background"], background);
+        assert_eq!(color(&style, "panel.background").a, 0.);
         for key in [
-            "panel.background",
-            "tab_bar.background",
-            "toolbar.background",
             "title_bar.background",
             "title_bar.inactive_background",
             "status_bar.background",
+            "tab_bar.background",
+        ] {
+            assert_eq!(style[key], background, "{name}: {key}");
+        }
+        for key in [
             "editor.gutter.background",
+            "toolbar.background",
             "terminal.background",
         ] {
-            assert_eq!(color(&style, key).a, 0., "{name}: {key} hides the glass");
+            assert_eq!(style[key], style["editor.background"], "{name}: {key}");
         }
         for (role, keys, dark_color, light_color) in SYNTAX {
             for key in *keys {
@@ -186,6 +196,26 @@ fn zed_next_text_is_readable() {
                     "{name}: {key} has a contrast of only {ratio:.2}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn maximised_panels_hide_what_is_behind_them() {
+    for name in ["Zed Next Dark", "Zed Next Light"] {
+        let style = style(name);
+        let window = color(&style, "background");
+        for surface in ["terminal.background", "tab_bar.background"] {
+            let covered = |behind: Rgba| over(color(&style, surface), over(window, behind));
+            let desktop = over(window, gpui::black().into());
+            let ghost = contrast(
+                covered(over(color(&style, "text"), desktop)),
+                covered(desktop),
+            );
+            assert!(
+                ghost < 1.05,
+                "{name}: text shows through {surface}: {ghost:.3}"
+            );
         }
     }
 }
