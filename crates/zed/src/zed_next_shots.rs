@@ -186,7 +186,7 @@ pub fn run(output: PathBuf) -> Result<()> {
         cx.update(|cx| {
             SettingsStore::update_global(cx, |store, cx| {
                 store
-                    .set_user_settings(&format!(r#"{{"theme": "{theme}", "session": {{"trust_all_worktrees": true}}, "enable_language_server": false, "restore_on_startup": "none", "reduce_motion": "on"}}"#), cx)
+                    .set_user_settings(&format!(r#"{{"theme": "{theme}", "session": {{"trust_all_worktrees": true}}, "enable_language_server": false, "restore_on_startup": "none", "reduce_motion": "on", "terminal": {{"scrollbar": {{"show": "always"}}}}}}"#), cx)
                     .result()
             })
         })?;
@@ -538,7 +538,7 @@ fn use_real_shell(
         Some(view.read(cx).terminal().clone())
     })?;
     let terminal = terminal.context("the shell did not start")?;
-    for command in ["sleep 1.2", "go test ./...", "", "sleep 30"] {
+    for command in ["seq 12", "sleep 1.2", "go test ./...", ""] {
         cx.update(|cx| {
             terminal.update(cx, |terminal, _| {
                 terminal.input(format!("{command}\r").into_bytes())

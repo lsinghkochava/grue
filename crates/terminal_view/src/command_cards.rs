@@ -1,8 +1,8 @@
 //! Draws a card behind each command, with a chip that says how it ended.
 
 use gpui::{
-    App, Bounds, ContentMask, Hsla, Pixels, Point, ShapedLine, TextRun, Window, fill, outline,
-    point, px, size,
+    App, Bounds, ContentMask, Hsla, Pixels, Point, ShapedLine, TextRun, Window, fill, point, px,
+    size,
 };
 use settings::Settings as _;
 use std::time::Duration;
@@ -18,7 +18,6 @@ const CHIP_PADDING: Pixels = px(7.);
 const CHIP_FONT_SIZE: Pixels = px(11.);
 
 enum State {
-    Waiting,
     Running,
     Done,
     Failed,
@@ -27,7 +26,7 @@ enum State {
 pub(crate) struct CommandCard {
     bounds: Bounds<Pixels>,
     state: State,
-    chip: Option<(ShapedLine, Hsla)>,
+    chip: (ShapedLine, Hsla),
     first_line: Pixels,
     line_height: Pixels,
 }
@@ -47,18 +46,19 @@ impl CommandCard {
         content
             .commands
             .iter()
+            // A prompt that waits for input is left bare.
+            .filter(|command| command.result.is_some() || runs)
             .filter(|command| {
                 *command.lines.end() + offset >= 0
                     && *command.lines.start() + offset < content.screen_lines as i32
             })
-            .map(|command| Self::layout(command, offset, runs, dimensions, bounds, window, cx))
+            .map(|command| Self::layout(command, offset, dimensions, bounds, window, cx))
             .collect()
     }
 
     fn layout(
         command: &Command,
         offset: i32,
-        runs: bool,
         dimensions: &TerminalBounds,
         bounds: Bounds<Pixels>,
         window: &mut Window,
@@ -68,23 +68,22 @@ impl CommandCard {
         let top = dimensions.bounds.top() + line_height * (command.lines.start() + offset) as f32;
         let lines = command.lines.end() - command.lines.start() + 1;
         let (state, label) = match command.result {
-            None if runs => (State::Running, Some("Running".to_string())),
-            None => (State::Waiting, None),
+            None => (State::Running, "Running".to_string()),
             Some(result) if result.status == 0 => {
-                (State::Done, Some(format!("Done{}", took(result.took))))
+                (State::Done, format!("Done{}", took(result.took)))
             }
             Some(result) => (
                 State::Failed,
-                Some(format!("Failed {}{}", result.status, took(result.took))),
+                format!("Failed {}{}", result.status, took(result.took)),
             ),
         };
         let status = cx.theme().status();
         let color = match state {
             State::Failed => status.error,
             State::Done => status.success,
-            State::Running | State::Waiting => cx.theme().colors().text_accent,
+            State::Running => cx.theme().colors().text_accent,
         };
-        let chip = label.map(|label| {
+        let chip = {
             let run = TextRun {
                 len: label.len(),
                 font: theme_settings::ThemeSettings::get_global(cx)
@@ -98,7 +97,7 @@ impl CommandCard {
                     .text_system()
                     .shape_line(label.into(), CHIP_FONT_SIZE, &[run], None);
             (shaped, color)
-        });
+        };
         let above = if command.room_above { AROUND } else { px(0.) };
         let below = if command.room_below { AROUND } else { px(0.) };
         Self {
@@ -120,13 +119,6 @@ impl CommandCard {
         let colors = cx.theme().colors();
         window.with_content_mask(Some(reach(visible)), |window| {
             let color = match self.state {
-                State::Waiting => {
-                    window.paint_quad(
-                        outline(self.bounds, colors.border, gpui::BorderStyle::Solid)
-                            .corner_radii(RADIUS),
-                    );
-                    return;
-                }
                 State::Failed => cx.theme().status().error.opacity(0.07),
                 State::Running | State::Done => colors.element_background,
             };
@@ -136,9 +128,7 @@ impl CommandCard {
 
     /// Painted after the text, since a long command may reach under it.
     pub(crate) fn paint_chip(&self, visible: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let Some((label, color)) = &self.chip else {
-            return;
-        };
+        let (label, color) = &self.chip;
         let height = (self.line_height - px(2.)).min(px(18.));
         let width = label.width + CHIP_PADDING * 2.;
         let origin: Point<Pixels> = point(

@@ -556,6 +556,13 @@ impl<ScrollHandle: ScrollableHandle> Scrollbars<ScrollHandle> {
         self
     }
 
+    /// Keeps the space of the track but paints nothing there, for content that shows through.
+    pub fn with_clear_track_along(mut self, along: ScrollAxes) -> Self {
+        self.visibility = along.apply_to(self.visibility, ReservedSpace::StableTrack);
+        self.track_color = None;
+        self
+    }
+
     pub fn with_stable_track_along(mut self, along: ScrollAxes, background_color: Hsla) -> Self {
         self.visibility = along.apply_to(self.visibility, ReservedSpace::StableTrack);
         self.track_color = Some(background_color);

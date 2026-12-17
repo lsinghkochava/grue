@@ -1575,14 +1575,10 @@ impl Render for TerminalView {
                             )),
                     )
                     .when(content_mode.is_scrollable(), |div| {
-                        let colors = cx.theme().colors();
                         div.custom_scrollbars(
                             Scrollbars::for_settings::<TerminalScrollbarSettingsWrapper>()
                                 .show_along(ScrollAxes::Vertical)
-                                .with_stable_track_along(
-                                    ScrollAxes::Vertical,
-                                    colors.editor_background,
-                                )
+                                .with_clear_track_along(ScrollAxes::Vertical)
                                 .tracked_scroll_handle(&self.scroll_handle),
                             window,
                             cx,
