@@ -52,6 +52,7 @@ enum Arrange {
     ManyTabs,
     Palette,
     Focus,
+    GitPanel,
 }
 
 const SCENES: &[Scene] = &[
@@ -110,6 +111,20 @@ const SCENES: &[Scene] = &[
         terminal: false,
         sidebar: true,
         arrange: Arrange::Plain,
+    },
+    Scene {
+        name: "empty",
+        files: &[],
+        terminal: true,
+        sidebar: true,
+        arrange: Arrange::Plain,
+    },
+    Scene {
+        name: "git-panel",
+        files: &MOCKUP_TABS,
+        terminal: true,
+        sidebar: true,
+        arrange: Arrange::GitPanel,
     },
 ];
 
@@ -443,6 +458,9 @@ fn open(
             window.dispatch_action(Box::new(zed_actions::command_palette::Toggle), cx)
         }
         Arrange::Focus => window.dispatch_action(Box::new(workspace::ToggleFocusMode), cx),
+        Arrange::GitPanel => {
+            window.dispatch_action(Box::new(zed_actions::git_panel::ToggleFocus), cx)
+        }
         Arrange::ZoomTerminal => {
             window.dispatch_action(Box::new(workspace::ToggleZoom), cx);
         }
