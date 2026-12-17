@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Builds Zed Next and installs it in /Applications, signed ad hoc for this Mac only.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+app="/Applications/Zed Next.app"
+if pgrep -f "^$app/Contents/MacOS/zed-next" >/dev/null; then
+    echo "Zed Next is open. Quit it first." >&2
+    exit 1
+fi
+
+features=()
+if ! xcrun metal --version >/dev/null 2>&1; then
+    echo "The Metal toolchain is not installed; shaders will compile when the app starts."
+    features=(--features gpui_platform/runtime_shaders)
+fi
+
+export MACOSX_DEPLOYMENT_TARGET=12.0
+export CARGO_PROFILE_RELEASE_DEBUG=none
+cargo --config .cargo/bundle-config.toml build --release --package zed --package cli ${features[@]+"${features[@]}"}
+
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/zed/Cargo.toml | head -1)
+staging=$(mktemp -d)
+trap 'rm -rf "$staging"' EXIT
+contents="$staging/Zed Next.app/Contents"
+mkdir -p "$contents/MacOS" "$contents/Resources" "$staging/icon.iconset"
+
+cp target/release/zed-next target/release/cli "$contents/MacOS/"
+strip -x "$contents/MacOS/zed-next" "$contents/MacOS/cli"
+cp crates/zed/resources/Document.icns "$contents/Resources/"
+
+icon="crates/zed/resources/app-icon-zed-next@2x.png"
+for size in 16 32 128 256 512; do
+    sips -z $size $size "$icon" --out "$staging/icon.iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z $((size * 2)) $((size * 2)) "$icon" --out "$staging/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil --convert icns "$staging/icon.iconset" --output "$contents/Resources/ZedNext.icns"
+
+{
+    cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+<key>CFBundleDevelopmentRegion</key><string>English</string>
+<key>CFBundleDisplayName</key><string>Zed Next</string>
+<key>CFBundleExecutable</key><string>zed-next</string>
+<key>CFBundleIconFile</key><string>ZedNext.icns</string>
+<key>CFBundleIdentifier</key><string>com.lsingh.zed-next</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleName</key><string>Zed Next</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$(date +%Y%m%d.%H%M%S)</string>
+<key>CFBundleURLTypes</key>
+<array><dict>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>CFBundleURLName</key><string>Zed Next</string>
+<key>CFBundleURLSchemes</key><array><string>zed-next</string></array>
+</dict></array>
+<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>NSHighResolutionCapable</key><true/>
+PLIST
+    # Offer to open files, but never take over from the app that opens them today.
+    sed 's/<string>Default<\/string>/<string>Alternate<\/string>/' crates/zed/resources/info/DocumentTypes.plist
+    cat crates/zed/resources/info/Permissions.plist crates/zed/resources/info/SupportedPlatforms.plist
+    echo "</dict></plist>"
+} >"$contents/Info.plist"
+plutil -lint "$contents/Info.plist" >/dev/null
+
+sed '/com.apple.developer.associated-domains/,+1d' crates/zed/resources/zed.entitlements >"$staging/entitlements.plist"
+codesign --force --sign - "$contents/MacOS/cli"
+codesign --force --sign - --entitlements "$staging/entitlements.plist" "$staging/Zed Next.app"
+codesign --verify --strict "$staging/Zed Next.app"
+
+rm -rf "$app"
+mv "$staging/Zed Next.app" "$app"
+echo "Installed $app ($version)"
