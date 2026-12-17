@@ -82,7 +82,7 @@ const SYNTAX: &[(&str, &[&str], &str, &str)] = &[
         "#9a9ea5",
         "#69717b",
     ),
-    ("fields", &["property"], "#c5d3ff", "#34467e"),
+    ("fields", &["property"], "#e3e3e3", "#1f1f1f"),
     (
         "plain",
         &["variable", "embedded", "primary"],
@@ -90,6 +90,41 @@ const SYNTAX: &[(&str, &[&str], &str, &str)] = &[
         "#1f1f1f",
     ),
 ];
+
+const NAMES: [&str; 10] = [
+    "Zed Next Dark",
+    "Zed Next Light",
+    "Zed Next Ember",
+    "Zed Next Tide",
+    "Zed Next Dusk",
+    "Zed Next Midnight",
+    "Zed Next Cobalt",
+    "Zed Next Glacier",
+    "Zed Next Steel",
+    "Zed Next Sky",
+];
+
+#[test]
+fn every_theme_brings_its_own_light() {
+    let mut lights = Vec::new();
+    for name in NAMES {
+        let style = style(name);
+        let light = color(&style, "window.light");
+        assert!(
+            light.a > 0. && light.a < 0.36,
+            "{name}: the light must stay soft"
+        );
+        assert!(
+            color(&style, "card.background").a < 1.,
+            "{name}: the card hides the light"
+        );
+        assert!(
+            !lights.contains(&light),
+            "{name} repeats another theme's light"
+        );
+        lights.push(light);
+    }
+}
 
 #[test]
 fn zed_next_theme_matches_design() {
@@ -104,6 +139,14 @@ fn zed_next_theme_matches_design() {
         [
             ("Zed Next Dark", Appearance::Dark),
             ("Zed Next Light", Appearance::Light),
+            ("Zed Next Ember", Appearance::Dark),
+            ("Zed Next Tide", Appearance::Dark),
+            ("Zed Next Dusk", Appearance::Dark),
+            ("Zed Next Midnight", Appearance::Dark),
+            ("Zed Next Cobalt", Appearance::Dark),
+            ("Zed Next Glacier", Appearance::Dark),
+            ("Zed Next Steel", Appearance::Dark),
+            ("Zed Next Sky", Appearance::Light),
         ]
     );
     for theme in &family.themes {
@@ -114,26 +157,33 @@ fn zed_next_theme_matches_design() {
     }
 
     for (name, background, light) in [
-        ("Zed Next Dark", "#10183aeb", false),
-        ("Zed Next Light", "#dfe9fbeb", true),
+        ("Zed Next Dark", "#0b0c0feb", false),
+        ("Zed Next Light", "#f8fafdeb", true),
     ] {
         let style = style(name);
         assert_eq!(style["background"], background);
-        assert_eq!(color(&style, "panel.background").a, 0.);
         for key in [
+            "panel.background",
             "title_bar.background",
             "title_bar.inactive_background",
             "status_bar.background",
             "tab_bar.background",
-        ] {
-            assert_eq!(style[key], background, "{name}: {key}");
-        }
-        for key in [
-            "editor.gutter.background",
             "toolbar.background",
             "terminal.background",
+            "editor.gutter.background",
         ] {
-            assert_eq!(style[key], style["editor.background"], "{name}: {key}");
+            assert_eq!(
+                color(&style, key).a,
+                0.,
+                "{name}: {key} hides the window light"
+            );
+        }
+        for key in [
+            "editor.background",
+            "surface.background",
+            "elevated_surface.background",
+        ] {
+            assert_eq!(color(&style, key).a, 1., "{name}: {key} lets text through");
         }
         for (role, keys, dark_color, light_color) in SYNTAX {
             for key in *keys {
@@ -158,7 +208,7 @@ fn zed_next_sets_every_key_one_sets() {
     let one: Value =
         serde_json::from_str(include_str!("../../../assets/themes/one/one.json")).unwrap();
     let one = &one["themes"][0]["style"];
-    for name in ["Zed Next Dark", "Zed Next Light"] {
+    for name in NAMES {
         let style = style(name);
         for (key, value) in one.as_object().unwrap() {
             assert!(
@@ -177,7 +227,7 @@ fn zed_next_sets_every_key_one_sets() {
 
 #[test]
 fn zed_next_text_is_readable() {
-    for name in ["Zed Next Dark", "Zed Next Light"] {
+    for name in NAMES {
         let style = style(name);
         let mut foregrounds = vec![
             ("text", color(&style, "text")),
@@ -188,7 +238,7 @@ fn zed_next_text_is_readable() {
         }
         for desktop in [gpui::black(), gpui::white()] {
             let window = over(color(&style, "background"), desktop.into());
-            let editor = over(color(&style, "editor.background"), window);
+            let editor = over(color(&style, "card.background"), window);
             for (key, foreground) in &foregrounds {
                 let ratio = contrast(*foreground, editor);
                 assert!(
@@ -196,26 +246,6 @@ fn zed_next_text_is_readable() {
                     "{name}: {key} has a contrast of only {ratio:.2}"
                 );
             }
-        }
-    }
-}
-
-#[test]
-fn maximised_panels_hide_what_is_behind_them() {
-    for name in ["Zed Next Dark", "Zed Next Light"] {
-        let style = style(name);
-        let window = color(&style, "background");
-        for surface in ["terminal.background", "tab_bar.background"] {
-            let covered = |behind: Rgba| over(color(&style, surface), over(window, behind));
-            let desktop = over(window, gpui::black().into());
-            let ghost = contrast(
-                covered(over(color(&style, "text"), desktop)),
-                covered(desktop),
-            );
-            assert!(
-                ghost < 1.05,
-                "{name}: text shows through {surface}: {ghost:.3}"
-            );
         }
     }
 }

@@ -505,6 +505,15 @@ pub fn theme_colors_refinement(
             .as_ref()
             .and_then(|color| try_parse_color(color).ok())
             .or(border),
+        window_light: this
+            .window_light
+            .as_ref()
+            .and_then(|color| try_parse_color(color).ok()),
+        card_background: this
+            .card_background
+            .as_ref()
+            .or(this.editor_background.as_ref())
+            .and_then(|color| try_parse_color(color).ok()),
         scrollbar_thumb_background,
         scrollbar_thumb_hover_background,
         scrollbar_thumb_active_background,

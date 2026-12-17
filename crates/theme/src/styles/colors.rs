@@ -142,6 +142,10 @@ pub struct ThemeColors {
 
     pub pane_focused_border: Hsla,
     pub pane_group_border: Hsla,
+    /// The soft light that falls on the window from the left.
+    pub window_light: Hsla,
+    /// The sheets that editors and terminals rest on.
+    pub card_background: Hsla,
     /// The color of the scrollbar thumb.
     pub scrollbar_thumb_background: Hsla,
     /// The color of the scrollbar thumb when hovered over.

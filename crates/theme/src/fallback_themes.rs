@@ -231,6 +231,8 @@ pub(crate) fn zed_default_dark() -> Theme {
                 panel_overlay_hover: hover,
                 pane_focused_border: blue,
                 pane_group_border: hsla(225. / 360., 13. / 100., 12. / 100., 1.),
+                window_light: gpui::transparent_black(),
+                card_background: editor,
                 scrollbar_thumb_background: gpui::transparent_black(),
                 scrollbar_thumb_hover_background: hover,
                 scrollbar_thumb_active_background: hsla(

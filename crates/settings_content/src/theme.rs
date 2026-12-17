@@ -341,8 +341,8 @@ pub enum ThemeSelection {
     },
 }
 
-pub const DEFAULT_LIGHT_THEME: &'static str = "One Light";
-pub const DEFAULT_DARK_THEME: &'static str = "One Dark";
+pub const DEFAULT_LIGHT_THEME: &'static str = "Zed Next Light";
+pub const DEFAULT_DARK_THEME: &'static str = "Zed Next Dark";
 
 impl Default for ThemeSelection {
     fn default() -> Self {
@@ -794,6 +794,14 @@ pub struct ThemeColorsContent {
 
     #[serde(rename = "pane_group.border")]
     pub pane_group_border: Option<ThemeColor>,
+
+    /// The soft light that falls on the window from the left. Unset means no light.
+    #[serde(rename = "window.light")]
+    pub window_light: Option<ThemeColor>,
+
+    /// The sheets that editors and terminals rest on. Defaults to `editor.background`.
+    #[serde(rename = "card.background")]
+    pub card_background: Option<ThemeColor>,
 
     /// The deprecated version of `scrollbar.thumb.background`.
     ///
