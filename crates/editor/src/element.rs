@@ -6117,6 +6117,37 @@ impl EditorElement {
     }
 
     /// In focus mode, lays a veil over every row outside the function the cursor is in.
+    /// Tints the lines that a program the user just ran failed at.
+    fn paint_failed_lines(&self, layout: &EditorLayout, window: &mut Window, cx: &mut App) {
+        let snapshot = &layout.position_map.snapshot;
+        let rows = self
+            .editor
+            .read(cx)
+            .inline_diagnostics
+            .iter()
+            .filter(|(_, diagnostic)| diagnostic.from_run)
+            .map(|(anchor, _)| anchor.to_display_point(snapshot).row())
+            .filter(|row| layout.visible_display_row_range.contains(row))
+            .collect::<BTreeSet<_>>();
+        let color = cx.theme().status().error.opacity(0.11);
+        let line_height = layout.position_map.line_height;
+        for row in rows {
+            let top = layout.hitbox.top()
+                + Pixels::from(
+                    (row.as_f64() - layout.position_map.scroll_position.y)
+                        * ScrollPixelOffset::from(line_height),
+                );
+            let bounds = Bounds::new(
+                point(layout.hitbox.left() + ACTIVE_LINE_INSET, top),
+                size(
+                    layout.hitbox.size.width - ACTIVE_LINE_INSET * 2.,
+                    line_height,
+                ),
+            );
+            window.paint_quad(fill(bounds, color).corner_radii(ACTIVE_LINE_RADIUS));
+        }
+    }
+
     fn paint_focus_dimming(&self, layout: &EditorLayout, window: &mut Window, cx: &App) {
         let Some(rows) = self.focused_rows(layout, cx) else {
             return;
@@ -10419,6 +10450,7 @@ impl Element for EditorElement {
 
                     window.with_content_mask(below_sticky_headers_mask, |window| {
                         self.paint_background(layout, window, cx);
+                        self.paint_failed_lines(layout, window, cx);
 
                         self.paint_indent_guides(layout, window, cx);
 

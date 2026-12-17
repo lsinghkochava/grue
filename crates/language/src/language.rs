@@ -110,7 +110,8 @@ pub use available_languages::AvailableLanguage;
 pub use buffer::Operation;
 pub use buffer::*;
 pub use diagnostic::{
-    Diagnostic, DiagnosticMessage, DiagnosticSourceKind, RelatedInformation, RelatedLocation,
+    Diagnostic, DiagnosticMessage, DiagnosticSourceKind, RUN_OUTPUT_SOURCE, RelatedInformation,
+    RelatedLocation,
 };
 pub use diagnostic_set::{DiagnosticEntry, DiagnosticEntryRef, DiagnosticGroup};
 pub use language_registry::{

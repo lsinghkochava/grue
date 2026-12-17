@@ -25,6 +25,9 @@ pub struct Command {
     pub lines: RangeInclusive<i32>,
     /// `None` for the last one, which is waiting for input or still running.
     pub result: Option<CommandResult>,
+    /// Whether the line above is empty, so that a card may reach into it.
+    pub room_above: bool,
+    pub room_below: bool,
 }
 
 /// Makes zsh load our hook. It puts the user's own `ZDOTDIR` back before anything else runs.
@@ -82,11 +85,15 @@ pub(crate) fn commands<'a>(
                 commands.push(Command {
                     lines: *start..=end,
                     result: Some(result),
+                    room_above: is_blank(start - 1),
+                    room_below: is_blank(end + 1),
                 });
             }
             None => commands.push(Command {
                 lines: *start..=last_line.max(*start),
                 result: None,
+                room_above: is_blank(start - 1),
+                room_below: true,
             }),
         }
     }
@@ -141,6 +148,19 @@ mod tests {
             result(marks[2].1).unwrap().took,
             Duration::from_millis(1208)
         );
+    }
+
+    #[test]
+    fn cards_only_reach_into_empty_lines() {
+        let marks = [
+            (1, "zed-next-prompt:1?"),
+            (4, "zed-next-prompt:2?status=0&ms=1"),
+        ];
+        let room = commands(marks, 4, |line| line == 3)
+            .iter()
+            .map(|command| (command.room_above, command.room_below))
+            .collect::<Vec<_>>();
+        assert_eq!(room, [(false, true), (true, true)]);
     }
 
     #[test]

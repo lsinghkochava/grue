@@ -1,4 +1,5 @@
 mod command_cards;
+mod go_failures;
 mod persistence;
 pub mod terminal_element;
 pub mod terminal_panel;
@@ -6,6 +7,7 @@ mod terminal_path_like_target;
 pub mod terminal_scrollbar;
 
 use agent_settings::AgentSettings;
+use collections::{HashMap, HashSet};
 use editor::{
     Editor, EditorSettings, actions::SelectAll, blink_manager::BlinkManager,
     ui_scrollbar_settings_from_raw,
@@ -134,6 +136,8 @@ pub struct TerminalView {
     needs_serialize: bool,
     custom_title: Option<String>,
     hover: Option<HoverTarget>,
+    go_failures: HashSet<PathBuf>,
+    finding_go_failures: Task<()>,
     hover_tooltip_update: Task<()>,
     workspace_id: Option<WorkspaceId>,
     show_breadcrumbs: bool,
@@ -268,6 +272,8 @@ impl TerminalView {
             blink_manager,
             blinking_terminal_enabled: false,
             hover: None,
+            go_failures: HashSet::default(),
+            finding_go_failures: Task::ready(()),
             hover_tooltip_update: Task::ready(()),
             mode: TerminalMode::Standalone,
             background_corner_radii: None,
@@ -550,6 +556,65 @@ impl TerminalView {
     pub fn clear_bell(&mut self, cx: &mut Context<TerminalView>) {
         self.has_bell = false;
         cx.emit(Event::Wakeup);
+    }
+
+    /// Puts what a Go run in this terminal complained about on the lines it happened at. The next
+    /// run replaces it.
+    fn show_go_failures(&mut self, cx: &mut Context<Self>) {
+        let terminal = self.terminal.clone();
+        let Some(output) = terminal.update(cx, |terminal, _| terminal.take_finished_output())
+        else {
+            return;
+        };
+        let Some(failures) = go_failures::read(&output) else {
+            return;
+        };
+        let Some(directory) = terminal.read(cx).working_directory() else {
+            return;
+        };
+        let located = cx.background_spawn(async move {
+            let mut by_file = HashMap::<PathBuf, Vec<go_failures::Failure>>::default();
+            for failure in failures {
+                if let Some(path) = failure.locate(&directory, Path::is_file) {
+                    by_file.entry(path).or_default().push(failure);
+                }
+            }
+            by_file
+        });
+        self.finding_go_failures = cx.spawn(async move |this, cx| {
+            let by_file = located.await;
+            this.update(cx, |this, cx| this.publish_go_failures(by_file, cx))
+                .ok();
+        });
+    }
+
+    fn publish_go_failures(
+        &mut self,
+        mut by_file: HashMap<PathBuf, Vec<go_failures::Failure>>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(project) = self.project.upgrade() else {
+            return;
+        };
+        let failed = by_file.keys().cloned().collect::<HashSet<_>>();
+        for fixed in self.go_failures.difference(&failed) {
+            by_file.insert(fixed.clone(), Vec::new());
+        }
+        self.go_failures = failed;
+        project.read(cx).lsp_store().update(cx, |store, cx| {
+            for (path, failures) in by_file {
+                store
+                    .update_diagnostic_entries(
+                        go_failures::SERVER,
+                        path,
+                        None,
+                        None,
+                        go_failures::problems(failures),
+                        cx,
+                    )
+                    .log_err();
+            }
+        });
     }
 
     pub fn deploy_context_menu(
@@ -1157,6 +1222,8 @@ fn subscribe_for_terminal_events(
             }
 
             match event {
+                Event::CommandFinished => terminal_view.show_go_failures(cx),
+
                 Event::Wakeup => {
                     cx.notify();
                     window.invalidate_character_coordinates();

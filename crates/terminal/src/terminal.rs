@@ -67,8 +67,8 @@ use crate::alacritty::{
     AlacrittyTermConfig, AlacrittyTermLock, HyperlinkMatch, OutputParser, PtySender, RegexSearches,
     append_text_to_term, apply_config, clear_saved_screen, content_text, cursor_blinking,
     cursor_line, display_offset, display_only_term_config, find_from_terminal_point,
-    full_content_range, history_size, last_non_empty_lines, make_content, new_term, open_pty,
-    palette_color, pty_options, pty_term_config, renderable_cells, resize, screen_lines,
+    full_content_range, history_size, last_non_empty_lines, lines_text, make_content, new_term,
+    open_pty, palette_color, pty_options, pty_term_config, renderable_cells, resize, screen_lines,
     scroll_display, scroll_to_point, search_matches, selection_text, set_default_cursor_style,
     set_selection as set_term_selection, shrink_to_used, spawn_event_loop,
     toggle_vi_mode as toggle_term_vi_mode, total_lines, update_selection as update_term_selection,
@@ -672,6 +672,8 @@ pub enum Event {
     BreadcrumbsChanged,
     OutputReplaced,
     CloseTerminal,
+    /// A new prompt came up after a command. Only sent when the shell marks its prompts.
+    CommandFinished,
     Bell,
     Wakeup,
     BlinkChanged(bool),
@@ -1080,6 +1082,7 @@ impl TerminalBuilder {
             path_style,
             cwd_history: Vec::new(),
             noticed_prompt: None,
+            finished_output: None,
             shell_in_front: None,
             pending_cwd_boundary: None,
             #[cfg(any(test, feature = "test-support"))]
@@ -1390,6 +1393,7 @@ impl TerminalBuilder {
                 background_executor,
                 path_style,
                 noticed_prompt: None,
+                finished_output: None,
                 shell_in_front: None,
                 cwd_history: if is_remote_terminal {
                     Vec::new()
@@ -1591,6 +1595,7 @@ pub struct Terminal {
     path_style: PathStyle,
     cwd_history: Vec<CwdHistoryEntry>,
     noticed_prompt: Option<String>,
+    finished_output: Option<String>,
     shell_in_front: Option<sysinfo::Pid>,
     pending_cwd_boundary: Option<i32>,
     #[cfg(any(test, feature = "test-support"))]
@@ -2537,7 +2542,7 @@ impl Terminal {
         }
 
         self.last_content = make_content(&terminal, &self.last_content);
-        self.notice_shell();
+        let finished = self.notice_shell();
         if self.last_content.grid_lines_change == GridLinesChange::Changed {
             debug_assert!(self.last_content.last_hovered_word.is_none());
             self.refresh_hovered_word(mode, window, cx);
@@ -2548,16 +2553,33 @@ impl Terminal {
                 cx.emit(Event::Wakeup);
             }
         }
+        drop(terminal);
+        if let Some(output) = finished.map(|lines| lines_text(&self.term.lock_unfair(), lines)) {
+            self.finished_output = Some(output);
+            cx.emit(Event::CommandFinished);
+        }
     }
 
     /// While the shell shows a new prompt, it is the process in front. Remembering it tells later
     /// whether something else is.
-    fn notice_shell(&mut self) {
+    ///
+    /// Returns the lines of the command that ended with this prompt.
+    fn notice_shell(&mut self) -> Option<std::ops::RangeInclusive<i32>> {
         let prompt = &self.last_content.last_prompt;
-        if prompt.is_some() && *prompt != self.noticed_prompt {
-            self.noticed_prompt = prompt.clone();
-            self.shell_in_front = self.process_in_front();
+        if prompt.is_none() || *prompt == self.noticed_prompt {
+            return None;
         }
+        self.noticed_prompt = prompt.clone();
+        self.shell_in_front = self.process_in_front();
+        let [.., command, _] = self.last_content.commands.as_slice() else {
+            return None;
+        };
+        Some(command.lines.clone())
+    }
+
+    /// The text of the command that finished last, with its prompt. Taken once.
+    pub fn take_finished_output(&mut self) -> Option<String> {
+        self.finished_output.take()
     }
 
     fn process_in_front(&self) -> Option<sysinfo::Pid> {

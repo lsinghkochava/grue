@@ -447,6 +447,8 @@ fn open(
                         .is_some_and(|file| file.ends_with("limiter.go"))
                     {
                         40u32
+                    } else if scene.arrange == Arrange::RealShell {
+                        19
                     } else {
                         8
                     };

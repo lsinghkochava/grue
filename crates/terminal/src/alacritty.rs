@@ -986,6 +986,15 @@ pub(super) fn make_content(term: &Term<ZedListener>, last_content: &Content) -> 
     }
 }
 
+pub(super) fn lines_text(term: &Term<ZedListener>, lines: std::ops::RangeInclusive<i32>) -> String {
+    let start = AlacPoint::new(Line(*lines.start()).max(term.topmost_line()), Column(0));
+    let end = AlacPoint::new(
+        Line(*lines.end()).min(term.bottommost_line()),
+        term.last_column(),
+    );
+    term.bounds_to_string(start, end)
+}
+
 fn marked_commands(term: &Term<ZedListener>) -> (Vec<crate::commands::Command>, Option<String>) {
     let grid = term.grid();
     // zsh always starts a prompt in the first column.
@@ -998,7 +1007,11 @@ fn marked_commands(term: &Term<ZedListener>) -> (Vec<crate::commands::Command>, 
     let commands = crate::commands::commands(
         marks.iter().map(|(line, link)| (*line, link.uri())),
         grid.cursor.point.line.0,
-        |line| grid[Line(line)].is_clear(),
+        |line| {
+            line < grid.topmost_line().0
+                || line > grid.bottommost_line().0
+                || grid[Line(line)].is_clear()
+        },
     );
     (
         commands,

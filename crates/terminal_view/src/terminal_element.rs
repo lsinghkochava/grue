@@ -1636,9 +1636,6 @@ impl Element for TerminalElement {
                     for block_element_rect in &layout.block_element_rects {
                         block_element_rect.paint(origin, &layout.dimensions, window);
                     }
-                    for card in &layout.command_cards {
-                        card.paint_chip(window, cx);
-                    }
                     let text_paint_time = text_paint_start.elapsed();
 
                     if let Some(text_to_mark) = &marked_text_cloned
@@ -1707,6 +1704,9 @@ impl Element for TerminalElement {
                 },
             );
         });
+        for card in &layout.command_cards {
+            card.paint_chip(bounds, window, cx);
+        }
     }
 }
 

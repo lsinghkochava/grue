@@ -28,6 +28,7 @@ pub(crate) struct CommandCard {
     bounds: Bounds<Pixels>,
     state: State,
     chip: Option<(ShapedLine, Hsla)>,
+    first_line: Pixels,
     line_height: Pixels,
 }
 
@@ -98,12 +99,17 @@ impl CommandCard {
                     .shape_line(label.into(), CHIP_FONT_SIZE, &[run], None);
             (shaped, color)
         });
+        let above = if command.room_above { AROUND } else { px(0.) };
+        let below = if command.room_below { AROUND } else { px(0.) };
         Self {
             bounds: Bounds::new(
-                point(bounds.left(), top),
-                size(bounds.size.width + SCROLLBAR, line_height * lines as f32),
-            )
-            .dilate(AROUND),
+                point(bounds.left() - AROUND, top - above),
+                size(
+                    bounds.size.width + SCROLLBAR + AROUND * 2.,
+                    line_height * lines as f32 + above + below,
+                ),
+            ),
+            first_line: top,
             state,
             chip,
             line_height,
@@ -112,10 +118,7 @@ impl CommandCard {
 
     pub(crate) fn paint_background(&self, visible: Bounds<Pixels>, window: &mut Window, cx: &App) {
         let colors = cx.theme().colors();
-        let mut reach = visible.dilate(AROUND);
-        reach.size.width += SCROLLBAR;
-        let mask = ContentMask { bounds: reach };
-        window.with_content_mask(Some(mask), |window| {
+        window.with_content_mask(Some(reach(visible)), |window| {
             let color = match self.state {
                 State::Waiting => {
                     window.paint_quad(
@@ -132,7 +135,7 @@ impl CommandCard {
     }
 
     /// Painted after the text, since a long command may reach under it.
-    pub(crate) fn paint_chip(&self, window: &mut Window, cx: &mut App) {
+    pub(crate) fn paint_chip(&self, visible: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let Some((label, color)) = &self.chip else {
             return;
         };
@@ -140,24 +143,33 @@ impl CommandCard {
         let width = label.width + CHIP_PADDING * 2.;
         let origin: Point<Pixels> = point(
             self.bounds.right() - AROUND - width,
-            self.bounds.top() + AROUND + (self.line_height - height) / 2.,
+            self.first_line + (self.line_height - height) / 2.,
         );
         let chip = Bounds::new(origin, size(width, height));
         let radius = height / 2.;
         let backing = cx.theme().colors().elevated_surface_background;
-        window.paint_quad(fill(chip, backing).corner_radii(radius));
-        window.paint_quad(fill(chip, color.opacity(0.14)).corner_radii(radius));
-        label
-            .paint(
-                point(origin.x + CHIP_PADDING, origin.y),
-                height,
-                gpui::TextAlign::Left,
-                None,
-                window,
-                cx,
-            )
-            .ok();
+        window.with_content_mask(Some(reach(visible)), |window| {
+            window.paint_quad(fill(chip, backing).corner_radii(radius));
+            window.paint_quad(fill(chip, color.opacity(0.14)).corner_radii(radius));
+            label
+                .paint(
+                    point(origin.x + CHIP_PADDING, origin.y),
+                    height,
+                    gpui::TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
+        });
     }
+}
+
+/// What cards may paint on: the terminal and a little around it.
+fn reach(visible: Bounds<Pixels>) -> ContentMask<Pixels> {
+    let mut bounds = visible.dilate(AROUND);
+    bounds.size.width += SCROLLBAR;
+    ContentMask { bounds }
 }
 
 /// Short times say nothing, so they are left out.

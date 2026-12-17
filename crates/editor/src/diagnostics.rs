@@ -50,6 +50,7 @@ pub(super) struct InlineDiagnostic {
     pub(super) is_primary: bool,
     pub(super) start: Point,
     pub(super) severity: lsp::DiagnosticSeverity,
+    pub(super) from_run: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -466,7 +467,6 @@ impl Editor {
 
         if !self.inline_diagnostics_enabled()
             || !self.diagnostics_enabled()
-            || !self.show_inline_diagnostics
             || max_severity == DiagnosticSeverity::Off
         {
             self.inline_diagnostics_update = Task::ready(());
@@ -484,6 +484,12 @@ impl Editor {
         } else {
             None
         };
+        let show_all = self.show_inline_diagnostics;
+        if !show_all {
+            self.inline_diagnostics
+                .retain(|(_, diagnostic)| diagnostic.from_run);
+            cx.notify();
+        }
         self.inline_diagnostics_update = cx.spawn_in(window, async move |editor, cx| {
             if let Some(debounce) = debounce {
                 cx.background_executor().timer(debounce).await;
@@ -500,6 +506,11 @@ impl Editor {
                     for diagnostic_entry in
                         snapshot.diagnostics_in_range(MultiBufferOffset(0)..snapshot.len())
                     {
+                        let from_run = diagnostic_entry.diagnostic.source.as_deref()
+                            == Some(language::RUN_OUTPUT_SOURCE);
+                        if !show_all && !from_run {
+                            continue;
+                        }
                         let message = diagnostic_entry
                             .diagnostic
                             .message
@@ -527,6 +538,7 @@ impl Editor {
                                     start: diagnostic_entry.range.start.to_point(&snapshot),
                                     is_primary: diagnostic_entry.diagnostic.is_primary,
                                     severity: diagnostic_entry.diagnostic.severity,
+                                    from_run,
                                 },
                             ),
                         );
@@ -669,6 +681,64 @@ mod tests {
         atomic::{self, AtomicUsize},
     };
     use util::path;
+
+    #[gpui::test]
+    async fn problems_from_a_run_show_without_inline_diagnostics(cx: &mut TestAppContext) {
+        init_test(cx, |_| {});
+        let fs = FakeFs::new(cx.executor());
+        fs.insert_tree(path!("/dir"), json!({ "a.go": "one\ntwo\nthree\n" }))
+            .await;
+        let project = Project::test(fs, [path!("/dir").as_ref()], cx).await;
+        let buffer = project
+            .update(cx, |project, cx| {
+                project.open_local_buffer(path!("/dir/a.go"), cx)
+            })
+            .await
+            .unwrap();
+        let multibuffer = cx.new(|cx| MultiBuffer::singleton(buffer, cx));
+        let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
+        let (editor, cx) = cx.add_window_view(|window, cx| {
+            build_editor_with_project(project, multibuffer, window, cx)
+        });
+        for (server, source) in [(0, "gopls"), (1, language::RUN_OUTPUT_SOURCE)] {
+            lsp_store.update(cx, |lsp_store, cx| {
+                let at = |row| language::Unclipped(language::PointUtf16::new(row, 0));
+                let row = server as u32 + 1;
+                lsp_store
+                    .update_diagnostic_entries(
+                        LanguageServerId(server),
+                        path!("/dir/a.go").into(),
+                        None,
+                        None,
+                        vec![language::DiagnosticEntry::new(
+                            at(row)..at(row),
+                            language::Diagnostic {
+                                source: Some(source.to_string()),
+                                severity: lsp::DiagnosticSeverity::ERROR,
+                                is_primary: true,
+                                ..Default::default()
+                            },
+                        )],
+                        cx,
+                    )
+                    .unwrap();
+            });
+        }
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        editor.update(cx, |editor, _| {
+            assert!(!editor.show_inline_diagnostics());
+            assert_eq!(
+                editor
+                    .inline_diagnostics
+                    .iter()
+                    .map(|(_, diagnostic)| diagnostic.start.row)
+                    .collect::<Vec<_>>(),
+                [2]
+            );
+        });
+    }
 
     fn setup_inline_diagnostics(cx: &mut EditorTestContext) {
         cx.update(|_, cx| {

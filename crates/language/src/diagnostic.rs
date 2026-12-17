@@ -319,6 +319,10 @@ impl<T: Clone> RelatedInformation<T> {
     }
 }
 
+/// The source of problems read from what a program printed. They always show on their line, since
+/// the user just ran it and is waiting to see where it went wrong.
+pub const RUN_OUTPUT_SOURCE: &str = "go test";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiagnosticSourceKind {
     Pulled,
