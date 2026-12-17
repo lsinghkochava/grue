@@ -4262,7 +4262,7 @@ async fn test_current_line_glides_and_typing_snaps(cx: &mut TestAppContext) {
             window.refresh();
             let _ = window.draw(cx);
         });
-        cx.update_editor(|editor, _, _| editor.glide.line(row))
+        cx.update_editor(|editor, _, _| editor.glide.line_offset(row))
     }
     assert_eq!(line(&mut cx, 0), Some(0.));
 
@@ -4270,13 +4270,13 @@ async fn test_current_line_glides_and_typing_snaps(cx: &mut TestAppContext) {
         editor.move_down(&Default::default(), window, cx);
         editor.move_down(&Default::default(), window, cx);
     });
-    assert_eq!(line(&mut cx, 2), Some(0.));
+    assert_eq!(line(&mut cx, 2), Some(-2.));
     cx.executor().advance_clock(Duration::from_millis(60));
     let between = line(&mut cx, 2).unwrap();
-    assert!(between > 0. && between < 2., "{between}");
+    assert!(between > -2. && between < 0., "{between}");
 
     cx.update_editor(|editor, window, cx| editor.handle_input("x", window, cx));
-    assert_eq!(line(&mut cx, 2), Some(2.));
+    assert_eq!(line(&mut cx, 2), Some(0.));
 }
 
 #[gpui::test]

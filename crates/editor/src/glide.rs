@@ -20,11 +20,13 @@ pub(crate) struct TextLayout {
     pub width: Pixels,
 }
 
+/// How far from its real place something is drawn. Kept as a distance, because a row number deep
+/// in a long file is too large for an `f32` to move in small steps.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct GlidePosition {
-    /// Distance from the start of the line, in pixels.
+pub(crate) struct GlideOffset {
+    /// In pixels.
     pub x: f32,
-    pub row: f32,
+    pub rows: f32,
     pub moving: bool,
 }
 
@@ -51,56 +53,51 @@ impl Glide {
         x: f32,
         row: u32,
         now: Instant,
-    ) -> GlidePosition {
-        let at_rest = |position| SpringState {
-            position,
-            velocity: 0.,
-        };
+    ) -> GlideOffset {
         let motion = match &mut self.0 {
             Some(motion) if motion.layout == layout => motion,
             stale => stale.insert(Motion {
                 layout,
                 target_x: x,
                 target_row: row,
-                x: at_rest(x),
-                row: at_rest(row as f32),
-                line: at_rest(row as f32),
+                x: SpringState::default(),
+                row: SpringState::default(),
+                line: SpringState::default(),
                 updated_at: now,
             }),
         };
         let elapsed = now
             .saturating_duration_since(motion.updated_at)
             .as_secs_f32();
-        let old_row = motion.target_row as f32;
-        motion.x = CURSOR_ACROSS.step(motion.x, motion.target_x, elapsed);
-        motion.row = CURSOR_DOWN.step(motion.row, old_row, elapsed);
-        motion.line = LINE.step(motion.line, old_row, elapsed);
+        let moved_x = motion.target_x - x;
+        let moved_rows = (i64::from(motion.target_row) - i64::from(row)) as f32;
         motion.updated_at = now;
         motion.target_x = x;
         motion.target_row = row;
 
-        let new_row = row as f32;
         let mut moving = false;
-        for (config, state, target, epsilon) in [
-            (CURSOR_ACROSS, &mut motion.x, x, SETTLED_PIXELS),
-            (CURSOR_DOWN, &mut motion.row, new_row, SETTLED_ROWS),
-            (LINE, &mut motion.line, new_row, SETTLED_ROWS),
+        for (config, state, moved, epsilon) in [
+            (CURSOR_ACROSS, &mut motion.x, moved_x, SETTLED_PIXELS),
+            (CURSOR_DOWN, &mut motion.row, moved_rows, SETTLED_ROWS),
+            (LINE, &mut motion.line, moved_rows, SETTLED_ROWS),
         ] {
-            if config.is_settled(*state, target, epsilon) {
-                *state = at_rest(target);
+            *state = config.step(*state, 0., elapsed);
+            state.position += moved;
+            if config.is_settled(*state, 0., epsilon) {
+                *state = SpringState::default();
             } else {
                 moving = true;
             }
         }
-        GlidePosition {
+        GlideOffset {
             x: motion.x.position,
-            row: motion.row.position,
+            rows: motion.row.position,
             moving,
         }
     }
 
-    /// Where to draw the highlight of the line at `row`, if the cursor is on that line.
-    pub(crate) fn line(&self, row: u32) -> Option<f32> {
+    /// How far from `row` to draw the highlight of that line, if the cursor is on it.
+    pub(crate) fn line_offset(&self, row: u32) -> Option<f32> {
         self.0
             .as_ref()
             .filter(|motion| motion.target_row == row)
@@ -137,31 +134,51 @@ mod tests {
         assert!(glide.step(LAYOUT, 80., 14, start).moving);
 
         let halfway = glide.step(LAYOUT, 80., 14, after(start, 50));
-        assert!(halfway.row > 10. && halfway.row < 14.);
-        assert!(halfway.x > 0. && halfway.x < 80.);
-        let line = glide.line(14).unwrap();
+        assert!(halfway.rows > -4. && halfway.rows < 0.);
+        assert!(halfway.x > -80. && halfway.x < 0.);
+        let line = glide.line_offset(14).unwrap();
         assert!(
-            line > 10. && line < halfway.row,
+            line > -4. && line < halfway.rows,
             "the line trails the cursor"
         );
 
         let end = glide.step(LAYOUT, 80., 14, after(start, 1000));
-        assert_eq!((end.x, end.row, end.moving), (80., 14., false));
-        assert_eq!(glide.line(14), Some(14.));
+        assert_eq!((end.x, end.rows, end.moving), (0., 0., false));
+        assert_eq!(glide.line_offset(14), Some(0.));
     }
 
     #[test]
     fn turns_around_without_a_jump() {
         let start = Instant::now();
         let mut glide = Glide::default();
-        glide.step(LAYOUT, 0., 10, start);
-        glide.step(LAYOUT, 0., 20, start);
-        let out = glide.step(LAYOUT, 0., 20, after(start, 40)).row;
-        let turned = glide.step(LAYOUT, 0., 10, after(start, 40)).row;
-        assert_eq!(out, turned);
-        let carried_on = glide.step(LAYOUT, 0., 10, after(start, 44)).row;
-        assert!(carried_on > out, "it keeps its speed before it turns");
-        assert_eq!(glide.step(LAYOUT, 0., 10, after(start, 1000)).row, 10.);
+        let mut drawn_at = |row: u32, milliseconds| {
+            row as f32 + glide.step(LAYOUT, 0., row, after(start, milliseconds)).rows
+        };
+        drawn_at(10, 0);
+        drawn_at(20, 0);
+        let out = drawn_at(20, 40);
+        let turned = drawn_at(10, 40);
+        assert!((out - turned).abs() < 0.001, "{out} jumped to {turned}");
+        assert!(drawn_at(10, 44) > out, "it keeps its speed before it turns");
+        assert_eq!(drawn_at(10, 1000), 10.);
+    }
+
+    #[test]
+    fn comes_to_rest_deep_in_a_long_file() {
+        for row in [40_000, 131_000, 5_000_000] {
+            let start = Instant::now();
+            let mut glide = Glide::default();
+            glide.step(LAYOUT, 0., row, start);
+            glide.step(LAYOUT, 0., row + 1, start);
+            let moving = (1..=240)
+                .map(|frame| {
+                    glide
+                        .step(LAYOUT, 0., row + 1, after(start, frame * 8))
+                        .moving
+                })
+                .last();
+            assert_eq!(moving, Some(false), "row {row}");
+        }
     }
 
     #[test]
@@ -171,15 +188,15 @@ mod tests {
         glide.step(LAYOUT, 0., 10, start);
         let typed = TextLayout { edits: 1, ..LAYOUT };
         let position = glide.step(typed, 8., 10, after(start, 8));
-        assert_eq!((position.x, position.moving), (8., false));
+        assert_eq!((position.x, position.moving), (0., false));
     }
 
     #[test]
     fn another_line_has_no_glide() {
         let mut glide = Glide::default();
         glide.step(LAYOUT, 0., 10, Instant::now());
-        assert_eq!(glide.line(11), None);
+        assert_eq!(glide.line_offset(11), None);
         glide.clear();
-        assert_eq!(glide.line(10), None);
+        assert_eq!(glide.line_offset(10), None);
     }
 }

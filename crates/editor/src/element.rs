@@ -1343,7 +1343,7 @@ impl EditorElement {
                     }
                     if glides && selection.is_local && selection.is_newest {
                         let row = cursor_position.row();
-                        let position = editor.glide.step(
+                        let offset = editor.glide.step(
                             TextLayout {
                                 edits: snapshot.buffer_snapshot().edit_count(),
                                 rows: snapshot.max_point().row().0,
@@ -1354,12 +1354,9 @@ impl EditorElement {
                             row.0,
                             cx.background_executor().now(),
                         );
-                        request_glide_frame |= position.moving;
-                        if position.moving && !animation_enabled {
-                            cursor.origin += point(
-                                px(position.x) - cursor_character_x,
-                                line_height * (position.row - row.0 as f32),
-                            );
+                        request_glide_frame |= offset.moving;
+                        if offset.moving && !animation_enabled {
+                            cursor.origin += point(px(offset.x), line_height * offset.rows);
                             cursor.block_text = None;
                         }
                     }
@@ -5249,10 +5246,11 @@ impl EditorElement {
                             };
                         if let Some(range) = highlight_h_range {
                             let active_line_bg = cx.theme().colors().editor_active_line_background;
-                            let drawn_row = (end_row == start_row.0)
-                                .then(|| self.editor.read(cx).glide.line(start_row.0))
+                            let glide_offset = (end_row == start_row.0)
+                                .then(|| self.editor.read(cx).glide.line_offset(start_row.0))
                                 .flatten()
-                                .map_or(start_row.as_f64(), f64::from);
+                                .map_or(0., f64::from);
+                            let drawn_row = start_row.as_f64() + glide_offset;
                             let mut bounds = Bounds {
                                 origin: point(
                                     range.start,
@@ -6139,7 +6137,6 @@ impl EditorElement {
         })
     }
 
-    /// In focus mode, lays a veil over every row outside the function the cursor is in.
     /// Lets text fade out where it scrolls under the card's edges.
     fn paint_edge_fade(&self, layout: &EditorLayout, window: &mut Window, cx: &App) {
         if !self.style.background.is_transparent()
@@ -6207,6 +6204,7 @@ impl EditorElement {
         }
     }
 
+    /// In focus mode, lays a veil over every row outside the function the cursor is in.
     fn paint_focus_dimming(&self, layout: &EditorLayout, window: &mut Window, cx: &App) {
         let Some(rows) = self.focused_rows(layout, cx) else {
             return;
@@ -7639,11 +7637,11 @@ fn render_blame_entry(
     )
 }
 
-/// Positions come from pixel arithmetic, so a smaller overlap with a row is a rounding error.
 const ACTIVE_LINE_INSET: Pixels = px(8.);
 const ACTIVE_LINE_RADIUS: Pixels = px(7.);
 const ROWS_NEAR_CURSOR: u32 = 2;
 const EDGE_FADE: Pixels = px(24.);
+/// Positions come from pixel arithmetic, so a smaller overlap with a row is a rounding error.
 const DIFF_HUNK_CONTROLS_ROW_TOLERANCE: f64 = 0.01;
 
 fn diff_hunk_controls_overlap_row(top: f64, row: DisplayRow) -> bool {
