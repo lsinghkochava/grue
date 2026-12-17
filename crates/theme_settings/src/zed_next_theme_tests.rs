@@ -1,0 +1,217 @@
+use crate::{deserialize_user_theme, refine_theme_family};
+use gpui::{Rgba, WindowBackgroundAppearance};
+use serde_json::Value;
+use theme::Appearance;
+
+const THEME_JSON: &str = include_str!("../../../assets/themes/zed_next/zed_next.json");
+
+fn style(name: &str) -> Value {
+    let family: Value = serde_json::from_str(THEME_JSON).unwrap();
+    family["themes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|theme| theme["name"] == name)
+        .unwrap_or_else(|| panic!("no theme named {name}"))["style"]
+        .clone()
+}
+
+fn color(style: &Value, key: &str) -> Rgba {
+    let value = style[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key} is not set"));
+    Rgba::try_from(value).unwrap()
+}
+
+fn syntax_color(style: &Value, key: &str) -> Rgba {
+    color(&style["syntax"][key], "color")
+}
+
+const SYNTAX: &[(&str, &[&str], &str, &str)] = &[
+    (
+        "keywords",
+        &["keyword", "operator", "preproc", "tag"],
+        "#ff5f75",
+        "#cb1f3f",
+    ),
+    (
+        "functions",
+        &["function", "constructor", "attribute"],
+        "#a5eb5c",
+        "#377a00",
+    ),
+    ("types", &["type", "enum", "variant"], "#52d9ea", "#007a92"),
+    (
+        "strings",
+        &["string", "string.special", "string.regex", "text.literal"],
+        "#ffd75e",
+        "#856200",
+    ),
+    (
+        "constants",
+        &["number", "boolean", "constant", "string.escape"],
+        "#e88bd6",
+        "#a3329a",
+    ),
+    (
+        "objects",
+        &["namespace", "variable.object", "link_text", "label"],
+        "#8ab4f8",
+        "#0b57d0",
+    ),
+    ("parameters", &["variable.parameter"], "#ffb055", "#a95500"),
+    (
+        "comments",
+        &["comment", "comment.doc"],
+        "#9aa0a8",
+        "#5f6771",
+    ),
+    (
+        "punctuation",
+        &[
+            "punctuation",
+            "punctuation.bracket",
+            "punctuation.delimiter",
+            "punctuation.special",
+        ],
+        "#9a9ea5",
+        "#69717b",
+    ),
+    (
+        "plain",
+        &["variable", "property", "embedded", "primary"],
+        "#e3e3e3",
+        "#1f1f1f",
+    ),
+];
+
+#[test]
+fn zed_next_theme_matches_design() {
+    let family = refine_theme_family(deserialize_user_theme(THEME_JSON.as_bytes()).unwrap());
+    let themes: Vec<_> = family
+        .themes
+        .iter()
+        .map(|theme| (theme.name.as_ref(), theme.appearance))
+        .collect();
+    assert_eq!(
+        themes,
+        [
+            ("Zed Next Dark", Appearance::Dark),
+            ("Zed Next Light", Appearance::Light),
+        ]
+    );
+    for theme in &family.themes {
+        assert_eq!(
+            theme.window_background_appearance(),
+            WindowBackgroundAppearance::Blurred
+        );
+    }
+
+    for (name, background, light) in [
+        ("Zed Next Dark", "#0b0c0feb", false),
+        ("Zed Next Light", "#f8fafdeb", true),
+    ] {
+        let style = style(name);
+        assert_eq!(style["background"], background);
+        for key in [
+            "panel.background",
+            "tab_bar.background",
+            "toolbar.background",
+            "title_bar.background",
+            "title_bar.inactive_background",
+            "status_bar.background",
+            "editor.gutter.background",
+            "terminal.background",
+        ] {
+            assert_eq!(color(&style, key).a, 0., "{name}: {key} hides the glass");
+        }
+        for (role, keys, dark_color, light_color) in SYNTAX {
+            for key in *keys {
+                let expected = if light { light_color } else { dark_color };
+                assert_eq!(
+                    style["syntax"][key]["color"], *expected,
+                    "{name}: {role}: {key}"
+                );
+            }
+        }
+        for key in ["variable.parameter", "comment", "comment.doc"] {
+            assert_eq!(
+                style["syntax"][key]["font_style"], "italic",
+                "{name}: {key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn zed_next_sets_every_key_one_sets() {
+    let one: Value =
+        serde_json::from_str(include_str!("../../../assets/themes/one/one.json")).unwrap();
+    let one = &one["themes"][0]["style"];
+    for name in ["Zed Next Dark", "Zed Next Light"] {
+        let style = style(name);
+        for (key, value) in one.as_object().unwrap() {
+            assert!(
+                value.is_null() || !style[key].is_null(),
+                "{name} falls back for {key}"
+            );
+        }
+        for key in one["syntax"].as_object().unwrap().keys() {
+            assert!(
+                !style["syntax"][key].is_null(),
+                "{name} falls back for syntax {key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn zed_next_text_is_readable() {
+    for name in ["Zed Next Dark", "Zed Next Light"] {
+        let style = style(name);
+        let mut foregrounds = vec![
+            ("text", color(&style, "text")),
+            ("text.muted", color(&style, "text.muted")),
+        ];
+        for (_, keys, _, _) in SYNTAX {
+            foregrounds.push((keys[0], syntax_color(&style, keys[0])));
+        }
+        for desktop in [gpui::black(), gpui::white()] {
+            let window = over(color(&style, "background"), desktop.into());
+            let editor = over(color(&style, "editor.background"), window);
+            for (key, foreground) in &foregrounds {
+                let ratio = contrast(*foreground, editor);
+                assert!(
+                    ratio >= 4.5,
+                    "{name}: {key} has a contrast of only {ratio:.2}"
+                );
+            }
+        }
+    }
+}
+
+fn over(top: Rgba, bottom: Rgba) -> Rgba {
+    let mix =
+        |top_channel: f32, bottom_channel: f32| top_channel * top.a + bottom_channel * (1. - top.a);
+    Rgba {
+        r: mix(top.r, bottom.r),
+        g: mix(top.g, bottom.g),
+        b: mix(top.b, bottom.b),
+        a: 1.,
+    }
+}
+
+fn contrast(a: Rgba, b: Rgba) -> f32 {
+    let luminance = |color: Rgba| {
+        let linear = |channel: f32| {
+            if channel <= 0.04045 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
