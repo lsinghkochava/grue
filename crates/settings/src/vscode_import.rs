@@ -1096,6 +1096,7 @@ impl VsCodeSettings {
             pane_split_direction_horizontal: None,
             pane_split_direction_vertical: None,
             resize_all_panels_in_dock: None,
+            sidebar_width: None,
             restore_on_file_reopen: self.read_bool("workbench.editor.restoreViewState"),
             reveal_if_open: self.read_bool("workbench.editor.revealIfOpen"),
             restore_on_startup: None,

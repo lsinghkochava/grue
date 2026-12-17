@@ -882,6 +882,8 @@
   // Whether to resize all the panels in a dock when resizing the dock.
   // Can be a combination of "left", "right" and "bottom".
   "resize_all_panels_in_dock": ["left"],
+  // One width for every panel in the left sidebar, and how far it can be dragged.
+  "sidebar_width": { "default": 224, "min": 200, "max": 320 },
   "project_panel": {
     // Whether to show the project panel button in the status bar
     "button": true,

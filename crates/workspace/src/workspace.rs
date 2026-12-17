@@ -9201,6 +9201,7 @@ impl Workspace {
 
         let mut container = div()
             .id(dock_element_id)
+            .debug_selector(|| dock_element_id.into())
             .when(dock_is_open, |this| {
                 this.role(gpui::Role::Complementary)
                     .aria_label(dock_label)
@@ -9238,7 +9239,10 @@ impl Workspace {
         let dock = dock.read(cx);
         if let Some(panel) = dock.visible_panel() {
             let size_state = dock.stored_panel_size_state(panel.as_ref());
-            let min_size = panel.min_size(window, cx);
+            let shared_width = dock.shared_width(panel.as_ref(), window, cx);
+            let min_size = panel
+                .min_size(window, cx)
+                .filter(|_| shared_width.is_none());
             if position.axis() == Axis::Horizontal {
                 let use_flexible = panel.has_flexible_size(window, cx);
                 let flex_grow = if use_flexible {
@@ -9255,8 +9259,8 @@ impl Workspace {
                     style.flex_shrink = Some(1.0);
                     style.flex_basis = Some(relative(0.).into());
                 } else {
-                    let size = size_state
-                        .and_then(|state| state.size)
+                    let size = shared_width
+                        .or(size_state.and_then(|state| state.size))
                         .unwrap_or_else(|| panel.default_size(window, cx));
                     container = container.w(size);
                     // Allow the fixed-width dock to shrink when there isn't
@@ -17705,6 +17709,62 @@ mod tests {
             dock_size, None,
             "saved size should be cleared after default_size changes"
         );
+    }
+
+    #[gpui::test]
+    async fn test_sidebar_has_one_width_for_every_panel(cx: &mut gpui::TestAppContext) {
+        init_test(cx);
+        cx.update_global(|store: &mut SettingsStore, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.workspace.sidebar_width = Some(settings::SidebarWidth {
+                    default: Some(224.),
+                    min: Some(200.),
+                    max: Some(320.),
+                });
+            });
+        });
+        let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
+        let (multi_workspace, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace = multi_workspace.read_with(cx, |multi, _| multi.workspace().clone());
+        cx.simulate_resize(size(px(1400.), px(900.)));
+
+        workspace.update_in(cx, |workspace, window, cx| {
+            for (priority, default_size) in [(100, 350.), (200, 500.)] {
+                let panel = cx.new(|cx| {
+                    let mut panel = TestPanel::new(DockPosition::Left, priority, cx);
+                    panel.default_size = px(default_size);
+                    panel
+                });
+                workspace.add_panel(panel, window, cx);
+            }
+            workspace
+                .left_dock()
+                .update(cx, |dock, cx| dock.set_open(true, window, cx));
+        });
+
+        let mut widths = |drag_to: Option<f32>| {
+            [0, 1].map(|panel| {
+                workspace.update_in(cx, |workspace, window, cx| {
+                    workspace
+                        .left_dock()
+                        .update(cx, |dock, cx| dock.activate_panel(panel, window, cx));
+                    if let Some(width) = drag_to.filter(|_| panel == 0) {
+                        workspace.resize_left_dock(px(width), window, cx);
+                    }
+                });
+                cx.run_until_parked();
+                f32::from(cx.debug_bounds("left-dock").unwrap().size.width)
+            })
+        };
+        assert_eq!(widths(None), [224., 224.]);
+        assert_eq!(widths(Some(280.)), [280., 280.]);
+        assert_eq!(widths(Some(900.)), [320., 320.]);
+        assert_eq!(widths(Some(20.)), [200., 200.]);
+
+        cx.dispatch_action(ResetOpenDocksSize);
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("left-dock").unwrap().size.width, px(224.));
     }
 
     #[gpui::test]

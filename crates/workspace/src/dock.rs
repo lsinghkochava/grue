@@ -1,6 +1,7 @@
 use crate::focus_follows_mouse::FocusFollowsMouse as _;
 use crate::persistence::model::DockData;
 use crate::status_bar::HideStatusItem;
+use crate::workspace_settings::SidebarWidth;
 use crate::{DraggedDock, Event, ModalLayer, Pane, WorkspaceSettings};
 use crate::{Workspace, status_bar::StatusItemView};
 use anyhow::Context as _;
@@ -989,6 +990,34 @@ impl Dock {
         }
     }
 
+    /// The one width every panel of the sidebar shares, unless settings leave each its own.
+    /// Panels that stretch with the window, such as the agent, are not part of it.
+    pub fn shared_width(
+        &self,
+        panel: &dyn PanelHandle,
+        window: &Window,
+        cx: &App,
+    ) -> Option<Pixels> {
+        let width = self.sidebar_width(cx)?;
+        if panel_uses_flexible_width(self.position, panel, window, cx) {
+            return None;
+        }
+        let stored = self
+            .panel_entries
+            .iter()
+            .filter(|entry| {
+                !panel_uses_flexible_width(self.position, entry.panel.as_ref(), window, cx)
+            })
+            .find_map(|entry| entry.size_state.size);
+        Some(stored.unwrap_or(width.default).clamp(width.min, width.max))
+    }
+
+    fn sidebar_width(&self, cx: &App) -> Option<SidebarWidth> {
+        (self.position == DockPosition::Left)
+            .then(|| WorkspaceSettings::get_global(cx).sidebar_width)
+            .flatten()
+    }
+
     pub fn stored_panel_size(
         &self,
         panel: &dyn PanelHandle,
@@ -999,9 +1028,8 @@ impl Dock {
             .iter()
             .find(|entry| entry.panel.panel_id() == panel.panel_id())
             .map(|entry| {
-                entry
-                    .size_state
-                    .size
+                self.shared_width(entry.panel.as_ref(), window, cx)
+                    .or(entry.size_state.size)
                     .unwrap_or_else(|| entry.panel.default_size(window, cx))
             })
     }
@@ -1016,9 +1044,8 @@ impl Dock {
     pub fn stored_active_panel_size(&self, window: &Window, cx: &App) -> Option<Pixels> {
         if self.is_open {
             self.active_panel_entry().map(|entry| {
-                entry
-                    .size_state
-                    .size
+                self.shared_width(entry.panel.as_ref(), window, cx)
+                    .or(entry.size_state.size)
                     .unwrap_or_else(|| entry.panel.default_size(window, cx))
             })
         } else {
@@ -1144,14 +1171,18 @@ impl Dock {
         };
         let size =
             (!panel_uses_flexible_width(self.position, active_entry.panel.as_ref(), window, cx))
-                .then(|| active_entry.panel.default_size(window, cx));
+                .then(|| match self.sidebar_width(cx) {
+                    Some(width) => width.default,
+                    None => active_entry.panel.default_size(window, cx),
+                });
         self.resize_all_panels(size, None, window, cx);
     }
 
     fn should_resize_all_panels(&self, cx: &App) -> bool {
-        WorkspaceSettings::get_global(cx)
-            .resize_all_panels_in_dock
-            .contains(&self.position)
+        self.sidebar_width(cx).is_some()
+            || WorkspaceSettings::get_global(cx)
+                .resize_all_panels_in_dock
+                .contains(&self.position)
     }
 
     fn resize_all_panels(
@@ -1305,10 +1336,10 @@ impl Render for Dock {
                     DockPosition::Bottom => deferred(
                         handle
                             .absolute()
-                            .top(px(0.))
+                            .top(px(-8.))
                             .left(px(0.))
                             .w_full()
-                            .h(px(18.))
+                            .h(px(20.))
                             .flex()
                             .items_center()
                             .justify_center()

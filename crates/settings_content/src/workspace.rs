@@ -125,6 +125,11 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: ["left"]
     pub resize_all_panels_in_dock: Option<Vec<DockPosition>>,
+    /// One width for every panel in the left dock, and how far it can be dragged.
+    /// When unset, each panel keeps a width of its own.
+    ///
+    /// Default: 224, from 200 to 320
+    pub sidebar_width: Option<SidebarWidth>,
     /// Whether to automatically close files that have been deleted on disk.
     ///
     /// Default: false
@@ -699,6 +704,19 @@ pub enum PaneSplitDirectionHorizontal {
 pub enum PaneSplitDirectionVertical {
     Left,
     Right,
+}
+
+/// The width of the sidebar in pixels.
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, JsonSchema, MergeFrom, PartialEq, Default)]
+#[serde(rename_all = "snake_case")]
+#[with_fallible_options]
+pub struct SidebarWidth {
+    /// The width it starts with, and goes back to on a double click.
+    pub default: Option<f32>,
+    /// The narrowest it can be dragged.
+    pub min: Option<f32>,
+    /// The widest it can be dragged.
+    pub max: Option<f32>,
 }
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize, JsonSchema, MergeFrom, PartialEq, Default)]

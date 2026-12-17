@@ -4457,8 +4457,8 @@ impl Render for Pane {
                 .flatten();
         // A panel along the bottom leaves room above it for the grip that resizes it.
         let space_above = match (self.hides_single_tab, display_tab_bar) {
-            (true, true) => px(22.),
-            (true, false) => px(26.),
+            (true, true) => px(14.),
+            (true, false) => px(12.),
             (false, _) => px(14.),
         };
         let Some(project) = self.project.upgrade() else {
@@ -4646,6 +4646,17 @@ impl Render for Pane {
             })
             .when(self.active_item().is_none() || !display_tab_bar, |pane| {
                 pane.pt(space_above)
+            })
+            .when(self.active_item().is_none(), |pane| {
+                pane.children(self.view_toggles(cx).map(|toggles| {
+                    h_flex()
+                        .flex_none()
+                        .w_full()
+                        .h(surface::CONTROL_HEIGHT)
+                        .mb(px(14.))
+                        .justify_end()
+                        .child(toggles)
+                }))
             })
             .child({
                 let has_worktrees = project.read(cx).visible_worktrees(cx).next().is_some();

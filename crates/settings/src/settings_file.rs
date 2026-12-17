@@ -131,6 +131,7 @@ pub fn visual_test_settings() -> String {
         crate::parse_json_with_comments::<serde_json::Value>(crate::default_settings().as_ref())
             .unwrap();
     util::merge_non_null_json_value_into(upstream_look_defaults(), &mut value);
+    value.as_object_mut().unwrap().remove("sidebar_width");
     util::merge_non_null_json_value_into(
         serde_json::json!({
             "ui_font_family": ".SystemUIFont",
@@ -157,6 +158,7 @@ pub fn test_settings() -> &'static str {
         )
         .unwrap();
         util::merge_non_null_json_value_into(upstream_look_defaults(), &mut value);
+        value.as_object_mut().unwrap().remove("sidebar_width");
         #[cfg(not(target_os = "windows"))]
         util::merge_non_null_json_value_into(
             serde_json::json!({

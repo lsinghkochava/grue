@@ -2,7 +2,7 @@ use std::{num::NonZeroUsize, time::Duration};
 
 use crate::DockPosition;
 use collections::HashMap;
-use gpui::{App, Subscription};
+use gpui::{App, Pixels, Subscription, px};
 use serde::Deserialize;
 pub use settings::{
     AutosaveSetting, BottomDockLayout, EncodingDisplayOptions, InactiveOpacity,
@@ -10,6 +10,14 @@ pub use settings::{
     RestoreOnStartupBehavior, Settings,
 };
 use settings::{CommandAliasTarget, SettingsStore};
+
+/// One width for every panel in the left dock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SidebarWidth {
+    pub default: Pixels,
+    pub min: Pixels,
+    pub max: Pixels,
+}
 
 #[derive(RegisterSetting)]
 pub struct WorkspaceSettings {
@@ -38,6 +46,7 @@ pub struct WorkspaceSettings {
     pub text_rendering_mode: settings::TextRenderingMode,
     pub use_display_p3: bool,
     pub resize_all_panels_in_dock: Vec<DockPosition>,
+    pub sidebar_width: Option<SidebarWidth>,
     pub close_on_file_delete: bool,
     pub close_panel_on_toggle: bool,
     pub window_title_format: String,
@@ -137,6 +146,14 @@ impl Settings for WorkspaceSettings {
             on_last_window_closed: workspace.on_last_window_closed.unwrap(),
             text_rendering_mode: workspace.text_rendering_mode.unwrap(),
             use_display_p3: workspace.use_display_p3.unwrap(),
+            sidebar_width: workspace.sidebar_width.map(|width| {
+                let default = width.default.unwrap_or(224.);
+                SidebarWidth {
+                    default: px(default),
+                    min: px(width.min.unwrap_or(200.).min(default)),
+                    max: px(width.max.unwrap_or(320.).max(default)),
+                }
+            }),
             resize_all_panels_in_dock: workspace
                 .resize_all_panels_in_dock
                 .clone()
