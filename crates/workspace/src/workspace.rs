@@ -3742,6 +3742,16 @@ impl Workspace {
         self.zoomed.is_none() && (left_dock.is_open() || left_dock.is_closing())
     }
 
+    /// The terminal is zoomed to fill the window, so the title row gives its space to it.
+    fn terminal_fills_window(&self, cx: &App) -> bool {
+        self.zoomed_position.is_some_and(|position| {
+            self.dock_at_position(position)
+                .read(cx)
+                .active_panel()
+                .is_some_and(|panel| panel.persistent_name() == "TerminalPanel")
+        })
+    }
+
     pub fn titlebar_item(&self) -> Option<AnyView> {
         self.titlebar_item.clone()
     }
@@ -10462,6 +10472,23 @@ impl Render for Workspace {
                 ui::utils::platform_title_bar_height(window) * hidden
             })
             .filter(|height| *height > px(0.));
+        // Keeps the terminal's tabs below the traffic lights, which reach about 23 pt down.
+        let traffic_light_strip = (self.terminal_fills_window(cx)
+            && !window.is_fullscreen()
+            && !window.is_simple_fullscreen())
+        .then(|| {
+            ui::utils::moves_window(
+                div().id("zoomed-terminal-drag").flex_none().w_full().h(px(14.)),
+                "zoomed-terminal-drag",
+                window,
+                cx,
+            )
+            .on_click(|event, window, _| {
+                if event.click_count() == 2 {
+                    window.titlebar_double_click();
+                }
+            })
+        });
 
         let pad_center_pane = self.centered_layout
             && self.center.panes().len() == 1
@@ -10535,7 +10562,7 @@ impl Render for Workspace {
             .when_some(
                 self.titlebar_item
                     .clone()
-                    .filter(|_| !self.title_is_in_sidebar(cx)),
+                    .filter(|_| !self.title_is_in_sidebar(cx) && !self.terminal_fills_window(cx)),
                 |this, item| {
                     this.child(
                         div()
@@ -10955,7 +10982,19 @@ impl Render for Workspace {
                                         .overflow_hidden()
                                         .px(ui::surface::HALF_GAP)
                                         .child(ui::surface::solid_backdrop(cx))
-                                        .child(div().relative().size_full().child(zoomed_element)),
+                                        .child(
+                                            v_flex()
+                                                .relative()
+                                                .size_full()
+                                                .children(traffic_light_strip)
+                                                .child(
+                                                    div()
+                                                        .w_full()
+                                                        .flex_1()
+                                                        .min_h_0()
+                                                        .child(zoomed_element),
+                                                ),
+                                        ),
                                 )
                             }))
                             .children(self.render_notifications(window, cx)),
