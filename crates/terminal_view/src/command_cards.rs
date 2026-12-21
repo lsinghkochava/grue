@@ -11,7 +11,7 @@ use theme::ActiveTheme;
 
 const RADIUS: Pixels = px(8.);
 /// How far a card reaches beyond its text.
-const AROUND: Pixels = px(5.);
+const AROUND: Pixels = px(4.);
 /// The terminal keeps this much free for its scrollbar. Cards reach over it.
 const SCROLLBAR: Pixels = px(14.);
 const CHIP_PADDING: Pixels = px(7.);

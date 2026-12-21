@@ -8,7 +8,7 @@ use crate::prelude::*;
 /// The corner radius of a card.
 pub const CARD_RADIUS: Pixels = px(14.);
 /// Half the space between two cards. Each side of a seam adds one.
-pub const HALF_GAP: Pixels = px(8.);
+pub const HALF_GAP: Pixels = px(6.);
 /// The height of a row of controls, such as the tabs.
 pub const CONTROL_HEIGHT: Pixels = px(32.);
 

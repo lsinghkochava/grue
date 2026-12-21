@@ -851,7 +851,7 @@ impl TitleBar {
             .child(
                 h_flex()
                     .w_full()
-                    .h(if full_screen { px(12.) } else { px(44.) })
+                    .h(if full_screen { px(12.) } else { px(36.) })
                     .pr_2()
                     .justify_end()
                     .when(!full_screen, |this| {

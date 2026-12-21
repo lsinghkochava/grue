@@ -6818,12 +6818,12 @@ impl ProjectPanel {
                     })
                     .child(if show_editor {
                         h_flex()
-                            .h(px(28.))
+                            .h(px(24.))
                             .w_full()
                             .child(self.filename_editor.clone())
                     } else {
                         h_flex()
-                            .h(px(28.))
+                            .h(px(24.))
                             .map(|this| match self.state.ancestors.get(&entry_id) {
                                 Some(folded_ancestors) => {
                                     this.children(self.render_folder_elements(

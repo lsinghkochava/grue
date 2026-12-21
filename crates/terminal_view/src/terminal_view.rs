@@ -159,7 +159,7 @@ pub enum TerminalMode {
 }
 
 /// Keeps terminal text clear of its card's rounded corners.
-const CARD_PADDING: Pixels = px(12.);
+const CARD_PADDING: Pixels = px(8.);
 
 #[derive(Clone)]
 pub enum ContentMode {
