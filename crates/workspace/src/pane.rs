@@ -420,7 +420,6 @@ pub struct Pane {
         Option<Arc<dyn Fn(&mut Self, &dyn Any, &mut Window, &mut Context<Self>) -> bool>>,
     can_toggle_zoom: bool,
     should_display_tab_bar: Rc<dyn Fn(&Window, &mut Context<Pane>) -> bool>,
-    hides_single_tab: bool,
     should_display_welcome_page: bool,
     render_tab_bar_buttons: Rc<
         dyn Fn(
@@ -605,7 +604,6 @@ impl Pane {
             can_split_predicate: None,
             can_toggle_zoom: true,
             should_display_tab_bar: Rc::new(|_, cx| TabBarSettings::get_global(cx).show),
-            hides_single_tab: false,
             should_display_welcome_page: false,
             render_tab_bar_buttons: Rc::new(default_render_tab_bar_buttons),
             render_tab_bar: Rc::new(Self::render_tab_bar),
@@ -825,11 +823,6 @@ impl Pane {
 
     pub fn activation_history(&self) -> &[ActivationHistoryEntry] {
         &self.activation_history
-    }
-
-    /// Leaves the tab row out while there is only one tab. Its buttons then show on hover.
-    pub fn set_hides_single_tab(&mut self, hides_single_tab: bool) {
-        self.hides_single_tab = hides_single_tab;
     }
 
     pub fn set_should_display_tab_bar<F>(&mut self, should_display_tab_bar: F)
@@ -4456,18 +4449,9 @@ impl Render for Pane {
             .contribute_context(&mut key_context, cx);
 
         let should_display_tab_bar = self.should_display_tab_bar.clone();
-        let display_tab_bar =
-            should_display_tab_bar(window, cx) && !(self.hides_single_tab && self.items.len() < 2);
-        let hover_buttons =
-            (self.hides_single_tab && !display_tab_bar && self.show_tab_bar_buttons)
-                .then(|| (self.render_tab_bar_buttons.clone())(self, window, cx).1)
-                .flatten();
+        let display_tab_bar = should_display_tab_bar(window, cx);
         // A panel along the bottom leaves room above it for the grip that resizes it.
-        let space_above = match (self.hides_single_tab, display_tab_bar) {
-            (true, true) => px(14.),
-            (true, false) => px(12.),
-            (false, _) => px(14.),
-        };
+        let space_above = px(10.);
         let Some(project) = self.project.upgrade() else {
             return div().track_focus(&self.focus_handle(cx));
         };
@@ -4647,7 +4631,7 @@ impl Render for Pane {
                         .flex_none()
                         .w_full()
                         .pt(space_above)
-                        .pb(px(14.))
+                        .pb(px(8.))
                         .child((self.render_tab_bar.clone())(self, window, cx)),
                 )
             })
@@ -4660,7 +4644,7 @@ impl Render for Pane {
                         .flex_none()
                         .w_full()
                         .h(surface::CONTROL_HEIGHT)
-                        .mb(px(14.))
+                        .mb(px(8.))
                         .justify_end()
                         .child(toggle)
                 }))
@@ -4718,19 +4702,6 @@ impl Render for Pane {
                             }
                         }
                         .focus_follows_mouse(self.focus_follows_mouse, cx)
-                    })
-                    .when_some(hover_buttons, |div, buttons| {
-                        div.child(
-                            h_flex()
-                                .absolute()
-                                .top(px(8.))
-                                .right(px(10.))
-                                .p_0p5()
-                                .rounded(px(8.))
-                                .bg(cx.theme().colors().elevated_surface_background)
-                                .visible_on_hover("")
-                                .child(buttons),
-                        )
                     })
                     .child(
                         // drag target
