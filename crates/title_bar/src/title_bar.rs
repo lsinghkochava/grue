@@ -892,7 +892,7 @@ impl TitleBar {
         let display_name = if let Some(ref name) = name {
             util::truncate_and_trailoff(name, MAX_PROJECT_NAME_LENGTH)
         } else {
-            "Open Recent Project".to_string()
+            "No Project".to_string()
         };
 
         let is_sidebar_open = self
@@ -953,6 +953,7 @@ impl TitleBar {
                     .when(in_sidebar, |this| {
                         this.label_weight(gpui::FontWeight::SEMIBOLD)
                     })
+                    .when(!is_project_selected, |this| this.color(Color::Muted))
                     .tab_index(0isize)
                     .when(self.worktree_count(cx) > 1, |this| {
                         this.end_icon(

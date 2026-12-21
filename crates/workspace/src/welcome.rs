@@ -1,26 +1,24 @@
 use crate::{
-    NewFile, Open, OpenMode, PathList, RecentWorkspace, SerializedWorkspaceLocation,
-    ToggleWorkspaceSidebar, Workspace, WorkspaceSettings,
+    NewFile, Open, OpenMode, PathList, RecentWorkspace, SerializedWorkspaceLocation, Workspace,
+    WorkspaceSettings,
     item::{Item, ItemEvent},
     persistence::WorkspaceDb,
 };
-use agent_settings::AgentSettings;
 use git::Clone as GitClone;
 use gpui::{
     Action, App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    ParentElement, Render, Styled, Task, TaskExt, Window, actions,
+    ParentElement, Render, Styled, Task, TaskExt, WeakEntity, Window, actions, rgb, svg,
 };
-use gpui::{WeakEntity, linear_color_stop, linear_gradient};
 use menu::{SelectNext, SelectPrevious};
+use release_channel::AppVersion;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings::{DefaultOpenBehavior, Settings};
-use ui::{ButtonLike, Divider, DividerColor, KeyBinding, Vector, VectorName, prelude::*};
-use util::ResultExt;
-use zed_actions::{
-    Extensions, OpenKeymap, OpenOnboarding, OpenSettings, assistant::ToggleFocus, command_palette,
-};
+use ui::{ButtonLike, KeyBinding, prelude::*};
+use gpui::AnyElement;
+use util::{ResultExt, paths::PathExt};
+use zed_actions::{Extensions, OpenKeymap, OpenOnboarding, OpenSettings, command_palette};
 
 #[derive(PartialEq, Clone, Debug, Deserialize, Serialize, JsonSchema, Action)]
 #[action(namespace = welcome)]
@@ -37,37 +35,46 @@ actions!(
     ]
 );
 
+const CONTENT_WIDTH: f32 = 520.;
+const GROUP_RADIUS: f32 = 12.;
+
+/// The app icon, drawn natively so it stays crisp at any size. Brand colours are fixed, not themed.
 #[derive(IntoElement)]
-struct SectionHeader {
-    title: SharedString,
+struct AppMark {
+    size: Pixels,
 }
 
-impl SectionHeader {
-    fn new(title: impl Into<SharedString>) -> Self {
-        Self {
-            title: title.into(),
-        }
-    }
-}
-
-impl RenderOnce for SectionHeader {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        h_flex()
-            .px_1()
-            .mb_2()
-            .gap_2()
+impl RenderOnce for AppMark {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let size = self.size;
+        let unit = size / 824.;
+        div()
+            .relative()
+            .size(size)
+            .rounded(unit * 185.)
+            .bg(rgb(0x1E1F22))
             .child(
-                Label::new(self.title.to_ascii_uppercase())
-                    .buffer_font(cx)
-                    .color(Color::Muted)
-                    .size(LabelSize::XSmall),
+                svg()
+                    .absolute()
+                    .size(size)
+                    .path("images/zed_next_chevron.svg")
+                    .text_color(rgb(0x8AB4F8)),
             )
-            .child(Divider::horizontal().color(DividerColor::BorderVariant))
+            .child(
+                div()
+                    .absolute()
+                    .left(unit * 510.)
+                    .top(unit * 230.)
+                    .w(unit * 84.)
+                    .h(unit * 364.)
+                    .rounded(unit * 42.)
+                    .bg(rgb(0xFFFFFF)),
+            )
     }
 }
 
 #[derive(IntoElement)]
-struct SectionButton {
+struct ActionTile {
     label: SharedString,
     icon: IconName,
     action: Box<dyn Action>,
@@ -75,170 +82,159 @@ struct SectionButton {
     focus_handle: FocusHandle,
 }
 
-impl SectionButton {
-    fn new(
-        label: impl Into<SharedString>,
-        icon: IconName,
-        action: &dyn Action,
-        tab_index: usize,
-        focus_handle: FocusHandle,
-    ) -> Self {
-        Self {
-            label: label.into(),
-            icon,
-            action: action.boxed_clone(),
-            tab_index,
-            focus_handle,
-        }
-    }
-}
-
-impl RenderOnce for SectionButton {
+impl RenderOnce for ActionTile {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let id = format!("onb-button-{}-{}", self.label, self.tab_index);
-        let action_ref: &dyn Action = &*self.action;
+        let colors = cx.theme().colors();
+        let hover = colors.element_hover;
+        let binding = KeyBinding::for_action_in(&*self.action, &self.focus_handle, cx)
+            .size(rems_from_px(11_f32));
 
-        ButtonLike::new(id)
-            .tab_index(self.tab_index as isize)
-            .full_width()
-            .size(ButtonSize::Medium)
-            .child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .gap_2()
-                    .justify_between()
-                    .child(
-                        h_flex()
-                            .min_w_0()
-                            .gap_2()
-                            .child(
-                                Icon::new(self.icon)
-                                    .color(Color::Muted)
-                                    .size(IconSize::Small),
-                            )
-                            .child(Label::new(self.label).truncate()),
-                    )
-                    .child(
-                        KeyBinding::for_action_in(action_ref, &self.focus_handle, cx)
-                            .size(rems_from_px(12_f32)),
-                    ),
-            )
-            .on_click(move |_, window, cx| {
-                self.focus_handle.dispatch_action(&*self.action, window, cx)
-            })
-    }
-}
-
-enum SectionVisibility {
-    Always,
-}
-
-impl SectionVisibility {
-    fn is_visible(&self) -> bool {
-        match self {
-            SectionVisibility::Always => true,
-        }
-    }
-}
-
-struct SectionEntry {
-    icon: IconName,
-    title: &'static str,
-    action: &'static dyn Action,
-    visibility_guard: SectionVisibility,
-}
-
-impl SectionEntry {
-    fn render(&self, button_index: usize, focus: &FocusHandle) -> Option<impl IntoElement> {
-        self.visibility_guard.is_visible().then(|| {
-            SectionButton::new(
-                self.title,
-                self.icon,
-                self.action,
-                button_index,
-                focus.clone(),
-            )
+        pressable(
+            SharedString::from(format!("welcome-tile-{}", self.tab_index)),
+            self.tab_index,
+            hover,
+            colors.element_active,
+        )
+        .flex_1()
+        .h(px(76.))
+        .flex()
+        .flex_col()
+        .gap_2()
+        .items_center()
+        .justify_center()
+        .rounded(px(GROUP_RADIUS))
+        .border_1()
+        .border_color(colors.border_variant)
+        .bg(colors.element_background.opacity(0.35))
+        .child(
+            Icon::new(self.icon)
+                .color(Color::Accent)
+                .size(IconSize::Custom(rems_from_px(20_f32))),
+        )
+        .child(
+            h_flex()
+                .gap_1p5()
+                .child(Label::new(self.label).weight(gpui::FontWeight::MEDIUM))
+                .child(binding),
+        )
+        .on_click(move |_, window, cx| {
+            self.focus_handle.dispatch_action(&*self.action, window, cx)
         })
     }
 }
 
-const CONTENT: (Section<4>, Section<3>) = (
-    Section {
-        title: "Get Started",
-        entries: [
-            SectionEntry {
-                icon: IconName::Plus,
-                title: "New File",
-                action: &NewFile,
-                visibility_guard: SectionVisibility::Always,
-            },
-            SectionEntry {
-                icon: IconName::FolderOpen,
-                title: "Open Project",
-                action: &Open::DEFAULT,
-                visibility_guard: SectionVisibility::Always,
-            },
-            SectionEntry {
-                icon: IconName::CloudDownload,
-                title: "Clone Repository",
-                action: &GitClone,
-                visibility_guard: SectionVisibility::Always,
-            },
-            SectionEntry {
-                icon: IconName::ListCollapse,
-                title: "Open Command Palette",
-                action: &command_palette::Toggle,
-                visibility_guard: SectionVisibility::Always,
-            },
-        ],
-    },
-    Section {
-        title: "Configure",
-        entries: [
-            SectionEntry {
-                icon: IconName::Settings,
-                title: "Open Settings",
-                action: &OpenSettings,
-                visibility_guard: SectionVisibility::Always,
-            },
-            SectionEntry {
-                icon: IconName::Keyboard,
-                title: "Customize Keymaps",
-                action: &OpenKeymap,
-                visibility_guard: SectionVisibility::Always,
-            },
-            SectionEntry {
-                icon: IconName::Blocks,
-                title: "Explore Extensions",
-                action: &Extensions {
-                    category_filter: None,
-                    id: None,
-                },
-                visibility_guard: SectionVisibility::Always,
-            },
-        ],
-    },
-);
-
-struct Section<const COLS: usize> {
-    title: &'static str,
-    entries: [SectionEntry; COLS],
+/// A focusable, clickable surface whose hover and focus fill follow its own corner radius.
+fn pressable(
+    id: SharedString,
+    tab_index: usize,
+    hover: gpui::Hsla,
+    active: gpui::Hsla,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .tab_index(tab_index as isize)
+        .tab_stop(true)
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .focus_visible(move |style| style.bg(hover))
+        .active(move |style| style.bg(active))
 }
 
-impl<const COLS: usize> Section<COLS> {
-    fn render(self, index_offset: usize, focus: &FocusHandle) -> impl IntoElement {
-        v_flex()
-            .min_w_full()
-            .child(SectionHeader::new(self.title))
-            .children(
-                self.entries
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, entry)| entry.render(index_offset + index, focus)),
-            )
+#[derive(IntoElement)]
+struct ListRow {
+    title: SharedString,
+    detail: Option<SharedString>,
+    action: Box<dyn Action>,
+    tab_index: usize,
+    focus_handle: FocusHandle,
+}
+
+impl RenderOnce for ListRow {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let colors = cx.theme().colors();
+        let binding = KeyBinding::for_action_in(&*self.action, &self.focus_handle, cx)
+            .size(rems_from_px(11_f32));
+
+        pressable(
+            SharedString::from(format!("welcome-row-{}", self.tab_index)),
+            self.tab_index,
+            colors.element_selected,
+            colors.element_active,
+        )
+        .w_full()
+        .h(px(if self.detail.is_some() { 48. } else { 36. }))
+        .px_3()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .rounded(px(GROUP_RADIUS - 4.))
+        .child(
+            v_flex()
+                .min_w_0()
+                .child(
+                    Label::new(self.title)
+                        .weight(gpui::FontWeight::MEDIUM)
+                        .truncate(),
+                )
+                .children(self.detail.map(|detail| {
+                    Label::new(detail)
+                        .size(LabelSize::Small)
+                        .color(Color::Muted)
+                        .truncate()
+                })),
+        )
+        .child(binding)
+        .on_click(move |_, window, cx| {
+            self.focus_handle.dispatch_action(&*self.action, window, cx)
+        })
     }
 }
+
+struct Entry {
+    icon: IconName,
+    title: &'static str,
+    action: &'static dyn Action,
+}
+
+const GET_STARTED: [Entry; 3] = [
+    Entry {
+        icon: IconName::Plus,
+        title: "New File",
+        action: &NewFile,
+    },
+    Entry {
+        icon: IconName::FolderOpen,
+        title: "Open Folder",
+        action: &Open::DEFAULT,
+    },
+    Entry {
+        icon: IconName::GitBranch,
+        title: "Clone",
+        action: &GitClone,
+    },
+];
+
+const CONFIGURE: [Entry; 3] = [
+    Entry {
+        icon: IconName::Settings,
+        title: "Open Settings",
+        action: &OpenSettings,
+    },
+    Entry {
+        icon: IconName::Keyboard,
+        title: "Customize Keymaps",
+        action: &OpenKeymap,
+    },
+    Entry {
+        icon: IconName::Blocks,
+        title: "Explore Extensions",
+        action: &Extensions {
+            category_filter: None,
+            id: None,
+        },
+    },
+];
 
 pub struct WelcomePage {
     workspace: WeakEntity<Workspace>,
@@ -288,6 +284,25 @@ impl WelcomePage {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn show_recent_projects_for_photos(&mut self, folders: &[&std::path::Path]) {
+        self.fallback_to_recent_projects = true;
+        self.recent_workspaces = Some(
+            folders
+                .iter()
+                .enumerate()
+                .map(|(index, folder)| RecentWorkspace {
+                    workspace_id: crate::WorkspaceId::from_i64(index as i64 + 1),
+                    location: SerializedWorkspaceLocation::Local,
+                    paths: PathList::new(&[folder]),
+                    identity_paths: PathList::new(&[folder]),
+                    path_style: None,
+                    timestamp: chrono::Utc::now(),
+                })
+                .collect(),
+        );
+    }
+
     fn select_next(&mut self, _: &SelectNext, window: &mut Window, cx: &mut Context<Self>) {
         window.focus_next(cx);
         cx.notify();
@@ -329,132 +344,118 @@ impl WelcomePage {
         }
     }
 
-    fn render_agent_card(&self, tab_index: usize, cx: &mut Context<Self>) -> impl IntoElement {
-        let focus = self.focus_handle.clone();
-        let color = cx.theme().colors();
-
-        let description = "Run multiple threads at once, mix and match any ACP-compatible agent, and keep work conflict-free with worktrees.";
-
+    fn render_group(
+        &self,
+        title: &'static str,
+        rows: Vec<ListRow>,
+        cx: &App,
+    ) -> AnyElement {
+        let colors = cx.theme().colors();
         v_flex()
             .w_full()
-            .p_2()
-            .rounded_md()
-            .border_1()
-            .border_color(color.border_variant)
-            .bg(linear_gradient(
-                360.,
-                linear_color_stop(color.panel_background, 1.0),
-                linear_color_stop(color.editor_background, 0.45),
-            ))
+            .gap_1p5()
+            .child(
+                div().px_3().child(
+                    Label::new(title)
+                        .size(LabelSize::Small)
+                        .weight(gpui::FontWeight::SEMIBOLD)
+                        .color(Color::Muted),
+                ),
+            )
+            .child(
+                v_flex()
+                    .w_full()
+                    .p_1()
+                    .gap_0p5()
+                    .rounded(px(GROUP_RADIUS))
+                    .border_1()
+                    .border_color(colors.border_variant)
+                    .bg(colors.element_background.opacity(0.35))
+                    .children(rows),
+            )
+            .into_any_element()
+    }
+
+    fn render_palette_hint(&self, tab_index: usize, cx: &mut Context<Self>) -> impl IntoElement {
+        let focus = self.focus_handle.clone();
+        ButtonLike::new("welcome-all-commands")
+            .tab_index(tab_index as isize)
             .child(
                 h_flex()
-                    .gap_1p5()
+                    .px_1()
+                    .gap_2()
                     .child(
-                        Icon::new(IconName::ZedAssistant)
-                            .color(Color::Muted)
-                            .size(IconSize::Small),
+                        KeyBinding::for_action_in(&command_palette::Toggle, &self.focus_handle, cx)
+                            .size(rems_from_px(11_f32)),
                     )
-                    .child(Label::new("Collaborate with Agents")),
+                    .child(
+                        Label::new("All commands")
+                            .size(LabelSize::Small)
+                            .color(Color::Muted),
+                    ),
             )
-            .child(
-                Label::new(description)
-                    .size(LabelSize::Small)
-                    .color(Color::Muted)
-                    .mb_2(),
-            )
-            .child(
-                Button::new("open-agent", "Open Agent Panel")
-                    .full_width()
-                    .tab_index(tab_index as isize)
-                    .style(ButtonStyle::Outlined)
-                    .key_binding(
-                        KeyBinding::for_action_in(&ToggleFocus, &self.focus_handle, cx)
-                            .size(rems_from_px(12_f32)),
-                    )
-                    .on_click(move |_, window, cx| {
-                        focus.dispatch_action(&ToggleWorkspaceSidebar, window, cx);
-                        focus.dispatch_action(&ToggleFocus, window, cx);
-                    }),
-            )
-    }
-
-    fn render_recent_project_section(
-        &self,
-        recent_projects: Vec<impl IntoElement>,
-    ) -> impl IntoElement {
-        v_flex()
-            .w_full()
-            .child(SectionHeader::new("Recent Projects"))
-            .children(recent_projects)
-    }
-
-    fn render_recent_project(
-        &self,
-        project_index: usize,
-        tab_index: usize,
-        location: &SerializedWorkspaceLocation,
-        paths: &PathList,
-    ) -> impl IntoElement {
-        let name = project_name(paths);
-
-        let (icon, title) = match location {
-            SerializedWorkspaceLocation::Local => (IconName::Folder, name),
-            SerializedWorkspaceLocation::Remote(_) => (IconName::Server, name),
-        };
-
-        SectionButton::new(
-            title,
-            icon,
-            &OpenRecentProject {
-                index: project_index,
-            },
-            tab_index,
-            self.focus_handle.clone(),
-        )
+            .on_click(move |_, window, cx| {
+                focus.dispatch_action(&command_palette::Toggle, window, cx)
+            })
     }
 }
 
 impl Render for WelcomePage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (first_section, second_section) = CONTENT;
-        let first_section_entries = first_section.entries.len();
-        let mut next_tab_index = first_section_entries + second_section.entries.len();
+        let mut tab_index = 0;
+        let mut next_tab = || {
+            tab_index += 1;
+            tab_index - 1
+        };
 
-        let ai_enabled = AgentSettings::get_global(cx).enabled(cx);
+        let tiles = GET_STARTED
+            .iter()
+            .map(|entry| ActionTile {
+                label: entry.title.into(),
+                icon: entry.icon,
+                action: entry.action.boxed_clone(),
+                tab_index: next_tab(),
+                focus_handle: self.focus_handle.clone(),
+            })
+            .collect::<Vec<_>>();
 
-        let recent_projects = self
+        let recent_rows = self
             .recent_workspaces
             .as_ref()
             .into_iter()
             .flatten()
             .take(5)
             .enumerate()
-            .map(|(index, workspace)| {
-                self.render_recent_project(
-                    index,
-                    first_section_entries + index,
-                    &workspace.location,
-                    &workspace.identity_paths,
-                )
+            .map(|(index, workspace)| ListRow {
+                title: project_name(&workspace.identity_paths).into(),
+                detail: Some(project_location(&workspace.identity_paths).into()),
+                action: OpenRecentProject { index }.boxed_clone(),
+                tab_index: next_tab(),
+                focus_handle: self.focus_handle.clone(),
             })
             .collect::<Vec<_>>();
 
         let showing_recent_projects =
-            self.fallback_to_recent_projects && !recent_projects.is_empty();
-        let second_section = if showing_recent_projects {
-            self.render_recent_project_section(recent_projects)
-                .into_any_element()
+            self.fallback_to_recent_projects && !recent_rows.is_empty();
+        let group = if showing_recent_projects {
+            self.render_group("Recent", recent_rows, cx)
         } else {
-            second_section
-                .render(first_section_entries, &self.focus_handle)
-                .into_any_element()
+            let rows = CONFIGURE
+                .iter()
+                .map(|entry| ListRow {
+                    title: entry.title.into(),
+                    detail: None,
+                    action: entry.action.boxed_clone(),
+                    tab_index: next_tab(),
+                    focus_handle: self.focus_handle.clone(),
+                })
+                .collect();
+            self.render_group("Configure", rows, cx)
         };
 
-        let welcome_label = if self.fallback_to_recent_projects {
-            "Welcome back to Zed"
-        } else {
-            "Welcome to Zed"
-        };
+        let hint_tab = next_tab();
+        let onboarding_tab = next_tab();
+        let version = AppVersion::global(cx);
 
         h_flex()
             .key_context("Welcome")
@@ -469,45 +470,40 @@ impl Render for WelcomePage {
                 v_flex()
                     .id("welcome-content")
                     .p_8()
-                    .max_w_128()
-                    .size_full()
-                    .gap_6()
+                    .w(px(CONTENT_WIDTH + 64.))
+                    .h_full()
+                    .items_center()
                     .justify_center()
                     .overflow_y_scroll()
+                    .child(AppMark { size: px(64.) })
                     .child(
-                        h_flex()
-                            .w_full()
-                            .justify_center()
-                            .mb_4()
-                            .gap_4()
-                            .child(Vector::square(VectorName::ZedLogo, rems_from_px(45_f32)))
-                            .child(
-                                v_flex().child(Headline::new(welcome_label)).child(
-                                    Label::new("The editor for what's next")
-                                        .size(LabelSize::Small)
-                                        .color(Color::Muted)
-                                        .italic(),
-                                ),
-                            ),
+                        div()
+                            .mt_4()
+                            .text_size(px(26.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(cx.theme().colors().text)
+                            .child("Zed Next"),
                     )
-                    .child(first_section.render(Default::default(), &self.focus_handle))
-                    .child(second_section)
-                    .when(ai_enabled && !showing_recent_projects, |this| {
-                        let agent_tab_index = next_tab_index;
-                        next_tab_index += 1;
-                        this.child(self.render_agent_card(agent_tab_index, cx))
-                    })
+                    .child(
+                        Label::new(format!(
+                            "Version {}.{}.{}",
+                            version.major, version.minor, version.patch
+                        ))
+                        .size(LabelSize::Small)
+                        .color(Color::Muted),
+                    )
+                    .child(h_flex().w_full().mt_7().gap_2p5().children(tiles))
+                    .child(div().w_full().mt_6().child(group))
+                    .child(div().mt_5().child(self.render_palette_hint(hint_tab, cx)))
                     .when(!self.fallback_to_recent_projects, |this| {
                         this.child(
-                            v_flex().gap_4().child(Divider::horizontal()).child(
-                                Button::new("welcome-exit", "Return to Onboarding")
-                                    .tab_index(next_tab_index as isize)
-                                    .full_width()
-                                    .label_size(LabelSize::XSmall)
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(OpenOnboarding.boxed_clone(), cx);
-                                    }),
-                            ),
+                            Button::new("welcome-exit", "Return to Onboarding")
+                                .tab_index(onboarding_tab as isize)
+                                .label_size(LabelSize::XSmall)
+                                .color(Color::Muted)
+                                .on_click(|_, window, cx| {
+                                    window.dispatch_action(OpenOnboarding.boxed_clone(), cx);
+                                }),
                         )
                     }),
             )
@@ -669,6 +665,15 @@ fn project_name(paths: &PathList) -> String {
     }
 }
 
+fn project_location(paths: &PathList) -> String {
+    paths
+        .paths()
+        .iter()
+        .map(|path| path.compact().to_string_lossy().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -690,6 +695,12 @@ mod tests {
         // PathList sorts lexicographically, so filenames appear in alpha order
         let paths = PathList::new(&["/home/user/zed", "/home/user/api"]);
         assert_eq!(project_name(&paths), "api, zed");
+    }
+
+    #[test]
+    fn test_project_location_lists_full_paths() {
+        let paths = PathList::new(&["/srv/work/plans", "/srv/work/plans/code-editor"]);
+        assert_eq!(project_location(&paths), "/srv/work/plans, /srv/work/plans/code-editor");
     }
 
     #[test]

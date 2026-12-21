@@ -56,6 +56,7 @@ enum Arrange {
     OutlinePanel,
     CollabPanel,
     RealShell,
+    Welcome,
 }
 
 const SCENES: &[Scene] = &[
@@ -121,6 +122,13 @@ const SCENES: &[Scene] = &[
         terminal: true,
         sidebar: true,
         arrange: Arrange::Plain,
+    },
+    Scene {
+        name: "welcome",
+        files: &[],
+        terminal: false,
+        sidebar: true,
+        arrange: Arrange::Welcome,
     },
     Scene {
         name: "git-panel",
@@ -359,6 +367,7 @@ fn init(cx: &mut VisualTestAppContext) -> Arc<AppState> {
         project::AgentRegistryStore::init_global(cx, fs.clone(), app_state.client.http_client());
         agent_ui::init(fs, languages.clone(), true, false, cx);
         zed::initialize_workspace(app_state.clone(), cx);
+        zed::load_default_keymap(cx);
         languages.set_theme(theme::ActiveTheme::theme(cx).clone());
         cx.observe_global::<theme::GlobalTheme>(move |cx| {
             languages.set_theme(theme::ActiveTheme::theme(cx).clone())
@@ -415,6 +424,31 @@ fn open(
     let window = window.now_or_never().context("the window did not open")??;
     let workspace: Entity<Workspace> =
         window.update(cx, |multi, _, _| multi.workspace().clone())?;
+
+    if scene.arrange == Arrange::Welcome {
+        let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_default();
+        let folders = [
+            "Documents/projects/plans",
+            "Documents/projects/plans/code-editor",
+            "Documents/projects/watson",
+            "Documents/projects/zed-next",
+            "Documents/projects/plans/code-editor/sample",
+        ]
+        .map(|folder| home.join(folder));
+        window.update(cx, |_, window, cx| {
+            let weak = workspace.downgrade();
+            let page = cx.new(|cx| {
+                let mut page = workspace::welcome::WelcomePage::new(weak, false, window, cx);
+                page.show_recent_projects_for_photos(&folders.each_ref().map(|f| f.as_path()));
+                page
+            });
+            workspace.update(cx, |workspace, cx| {
+                workspace.add_item_to_active_pane(Box::new(page), None, true, window, cx);
+            })
+        })?;
+        settle(cx);
+        return Ok(window);
+    }
 
     let worktree = cx.update(|cx| {
         project.update(cx, |project, cx| {
@@ -503,7 +537,7 @@ fn open(
         Arrange::CollabPanel => {
             window.dispatch_action(Box::new(collab_ui::collab_panel::ToggleFocus), cx)
         }
-        Arrange::Plain | Arrange::ManyTabs | Arrange::RealShell => {}
+        Arrange::Plain | Arrange::ManyTabs | Arrange::RealShell | Arrange::Welcome => {}
     })?;
     settle(cx);
     if scene.arrange == Arrange::RealShell {
