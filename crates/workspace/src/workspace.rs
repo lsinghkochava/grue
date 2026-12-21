@@ -21,17 +21,18 @@ pub mod security_modal;
 pub mod shared_screen;
 pub use shared_screen::SharedScreen;
 pub mod focus_follows_mouse;
+mod focus_mode;
 mod status_bar;
 pub mod tasks;
 mod theme_preview;
 mod toast_layer;
 mod toolbar;
-mod view_toggles;
 pub mod welcome;
 pub mod workspace_error;
 mod workspace_settings;
 
 pub use dock::Panel;
+pub use focus_mode::{ToggleFocusMode, focus_mode};
 pub use multi_workspace::{
     CloseWorkspaceSidebar, DraggedSidebar, FocusWorkspaceSidebar, MoveProjectDown,
     MoveProjectToNewWindow, MoveProjectUp, MultiWorkspace, MultiWorkspaceEvent, NewThread,
@@ -42,7 +43,6 @@ pub use multi_workspace::{
 pub use path_list::{PathList, SerializedPathList};
 pub use remote::RemoteConnectionIdentity;
 pub use toast_layer::{ToastAction, ToastLayer, ToastView};
-pub use view_toggles::{ToggleFocusMode, focus_mode};
 
 use agent_settings::AgentSettings;
 use anyhow::{Context as _, Result, anyhow};
@@ -1051,7 +1051,7 @@ pub fn init(app_state: Arc<AppState>, cx: &mut App) {
     component::init();
     theme_preview::init(cx);
     toast_layer::init(cx);
-    view_toggles::init(cx);
+    focus_mode::init(cx);
     history_manager::init(app_state.fs.clone(), cx);
 
     cx.on_app_quit(flush_windows_serialization_on_quit).detach();

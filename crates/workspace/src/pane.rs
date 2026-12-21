@@ -3595,12 +3595,12 @@ impl Pane {
         }
     }
 
-    fn view_toggles(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    fn focus_mode_toggle(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let workspace = self.workspace.upgrade()?;
         let workspace = workspace.read(cx);
         workspace
             .is_top_right_pane(&cx.entity())
-            .then(|| crate::view_toggles::view_toggles(workspace, cx).into_any_element())
+            .then(|| crate::focus_mode::focus_mode_toggle(cx).into_any_element())
     }
 
     fn configure_tab_bar_start(
@@ -3632,8 +3632,8 @@ impl Pane {
                     tab_bar
                 }
             })
-            .when_some(self.view_toggles(cx), |tab_bar, toggles| {
-                tab_bar.end_child(toggles)
+            .when_some(self.focus_mode_toggle(cx), |tab_bar, toggle| {
+                tab_bar.end_child(toggle)
             })
     }
 
@@ -4655,14 +4655,14 @@ impl Render for Pane {
                 pane.pt(space_above)
             })
             .when(self.active_item().is_none(), |pane| {
-                pane.children(self.view_toggles(cx).map(|toggles| {
+                pane.children(self.focus_mode_toggle(cx).map(|toggle| {
                     h_flex()
                         .flex_none()
                         .w_full()
                         .h(surface::CONTROL_HEIGHT)
                         .mb(px(14.))
                         .justify_end()
-                        .child(toggles)
+                        .child(toggle)
                 }))
             })
             .child({
