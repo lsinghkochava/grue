@@ -1,50 +1,35 @@
-# Zed
+# Zed Next
 
-[![Zed](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/zed-industries/zed/main/assets/badge/v0.json)](https://zed.dev)
-[![CI](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml/badge.svg)](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml)
+A personal, macOS-only fork of [Zed](https://github.com/zed-industries/zed) restyled to look and move like an Apple app. It installs beside stock Zed with its own name, icon, bundle id and data folders, and keeps everything Zed does: language servers, git, debugger, vim mode, agents, extensions, splits and remote projects.
 
-Welcome to Zed, a high-performance, multiplayer code editor from the creators of [Atom](https://github.com/atom/atom) and [Tree-sitter](https://github.com/tree-sitter/tree-sitter).
+![Zed Next](./assets/readme/zed-next.png)
 
-![Zed screenshot](./assets/readme/screenshot.png)
+### What's different
 
----
+- **Cards on glass.** Editor and terminal are rounded cards on one sheet of frosted glass. Space separates surfaces, not divider lines. No title bar: tabs share the top row with the traffic lights as one pill-shaped segmented control.
+- **Themes.** Ten built-in themes (Zed Next Dark, Light, Ember, Tide, Dusk, Midnight, Cobalt, Glacier, Steel, Sky), Midnight by default, plus Blue Hour, which shifts through the blues with the time of day. Code colours are a softened Monokai Vibrant, with Go highlighting extended for parameters and the object before a dot.
+- **Motion.** The current-line highlight, cursor, tabs and panels glide on interruptible springs. The terminal edge follows the pointer and a quick flick down closes it. Respects macOS Reduce motion and Reduce transparency.
+- **Focus mode.** `cmd-shift-.` dims everything except the function the cursor is in.
+- **Terminal command cards.** In zsh, each command and its output gets a card with a Done, Failed or Running chip and its duration. No `~/.zshrc` changes. A failed Go test marks the failing lines in the editor with the message beside them.
+- **Quiet editor.** Line numbers show only near the cursor, or all of them while the pointer is over the editor. Text fades out at the card's edges.
+- **Stays out of Zed's way.** On first run it copies your Zed settings, keymap and extensions once, and never writes to stock Zed's data. Auto-update and telemetry are off.
 
-### Installation
+![Dark, Ember, Tide and Dusk themes](./assets/readme/zed-next-themes.png)
 
-On macOS, Linux, and Windows you can [download Zed directly](https://zed.dev/download) or install Zed via your local package manager ([macOS](https://zed.dev/docs/installation#macos)/[Linux](https://zed.dev/docs/linux#installing-via-a-package-manager)/[Windows](https://zed.dev/docs/windows#package-managers)).
+### Install
 
-Other platforms are not yet available:
+Needs Rust, Xcode and `cmake` (`brew install cmake`). Quit Zed Next first, then:
 
-- Web ([tracking discussion](https://github.com/zed-industries/zed/discussions/26195))
+```sh
+script/install-zed-next
+```
 
-### Developing Zed
+It builds a release, signs it ad hoc for this Mac and installs `/Applications/Zed Next.app`. A build takes about 15 minutes.
 
-- [Building Zed for macOS](./docs/src/development/macos.md)
-- [Building Zed for Linux](./docs/src/development/linux.md)
-- [Building Zed for Windows](./docs/src/development/windows.md)
+### Staying current with Zed
 
-### Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for ways you can contribute to Zed.
-
-Also... we're hiring! Check out our [jobs](https://zed.dev/jobs) page for open roles.
+The fork tracks Zed's stable release branches (currently `v1.34.x`) and merges them, never rebases. New code lives in new files and the `zed_next` crate, and edits to Zed's own files are kept small so merges stay easy. Windows and Linux code is left as upstream wrote it.
 
 ### Licensing
 
-Zed source code is licensed primarily under GPL-3.0-or-later, with Apache-2.0 components where marked.
-
-License information for third party dependencies must be correctly provided for CI to pass.
-
-We use [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) to automatically comply with open source licenses. If CI is failing, check the following:
-
-- Is it showing a `no license specified` error for a crate you've created? If so, add `publish = false` under `[package]` in your crate's Cargo.toml.
-- Is the error `failed to satisfy license requirements` for a dependency? If so, first determine what license the project has and whether this system is sufficient to comply with this license's requirements. If you're unsure, ask a lawyer. Once you've verified that this system is acceptable add the license's SPDX identifier to the `accepted` array in `script/licenses/zed-licenses.toml`.
-- Is `cargo-about` unable to find the license for a dependency? If so, add a clarification field at the end of `script/licenses/zed-licenses.toml`, as specified in the [cargo-about book](https://embarkstudios.github.io/cargo-about/cli/generate/config.html#crate-configuration).
-
-## Sponsorship
-
-Zed is developed by **Zed Industries, Inc.**, a for-profit company.
-
-If you’d like to financially support the project, you can do so via GitHub Sponsors.
-Sponsorships go directly to Zed Industries and are used as general company revenue.
-There are no perks or entitlements associated with sponsorship.
+Zed Next is a modified version of Zed by Zed Industries, Inc. Like Zed, its source code is licensed primarily under GPL-3.0-or-later, with Apache-2.0 components where marked. See [`LICENSE-GPL`](./LICENSE-GPL) and [`LICENSE-APACHE`](./LICENSE-APACHE).
