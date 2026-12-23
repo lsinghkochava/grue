@@ -12,11 +12,11 @@ use gpui::{
 use menu::{SelectNext, SelectPrevious};
 use release_channel::AppVersion;
 
+use gpui::AnyElement;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings::{DefaultOpenBehavior, Settings};
 use ui::{ButtonLike, KeyBinding, prelude::*};
-use gpui::AnyElement;
 use util::{ResultExt, paths::PathExt};
 use zed_actions::{Extensions, OpenKeymap, OpenOnboarding, OpenSettings, command_palette};
 
@@ -40,8 +40,15 @@ const GROUP_RADIUS: f32 = 12.;
 
 /// The app icon, drawn natively so it stays crisp at any size. Brand colours are fixed, not themed.
 #[derive(IntoElement)]
-struct AppMark {
+pub struct AppMark {
     size: Pixels,
+}
+
+impl AppMark {
+    /// Draws the icon as a square of `size`.
+    pub fn new(size: Pixels) -> Self {
+        Self { size }
+    }
 }
 
 impl RenderOnce for AppMark {
@@ -57,7 +64,7 @@ impl RenderOnce for AppMark {
                 svg()
                     .absolute()
                     .size(size)
-                    .path("images/zed_next_chevron.svg")
+                    .path("images/grue_chevron.svg")
                     .text_color(rgb(0x8AB4F8)),
             )
             .child(
@@ -117,9 +124,7 @@ impl RenderOnce for ActionTile {
                 .child(Label::new(self.label).weight(gpui::FontWeight::MEDIUM))
                 .child(binding),
         )
-        .on_click(move |_, window, cx| {
-            self.focus_handle.dispatch_action(&*self.action, window, cx)
-        })
+        .on_click(move |_, window, cx| self.focus_handle.dispatch_action(&*self.action, window, cx))
     }
 }
 
@@ -185,9 +190,7 @@ impl RenderOnce for ListRow {
                 })),
         )
         .child(binding)
-        .on_click(move |_, window, cx| {
-            self.focus_handle.dispatch_action(&*self.action, window, cx)
-        })
+        .on_click(move |_, window, cx| self.focus_handle.dispatch_action(&*self.action, window, cx))
     }
 }
 
@@ -344,12 +347,7 @@ impl WelcomePage {
         }
     }
 
-    fn render_group(
-        &self,
-        title: &'static str,
-        rows: Vec<ListRow>,
-        cx: &App,
-    ) -> AnyElement {
+    fn render_group(&self, title: &'static str, rows: Vec<ListRow>, cx: &App) -> AnyElement {
         let colors = cx.theme().colors();
         v_flex()
             .w_full()
@@ -435,8 +433,7 @@ impl Render for WelcomePage {
             })
             .collect::<Vec<_>>();
 
-        let showing_recent_projects =
-            self.fallback_to_recent_projects && !recent_rows.is_empty();
+        let showing_recent_projects = self.fallback_to_recent_projects && !recent_rows.is_empty();
         let group = if showing_recent_projects {
             self.render_group("Recent", recent_rows, cx)
         } else {
@@ -482,7 +479,7 @@ impl Render for WelcomePage {
                             .text_size(px(26.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(cx.theme().colors().text)
-                            .child("Zed Next"),
+                            .child("Grue"),
                     )
                     .child(
                         Label::new(format!(
@@ -700,7 +697,10 @@ mod tests {
     #[test]
     fn test_project_location_lists_full_paths() {
         let paths = PathList::new(&["/srv/work/plans", "/srv/work/plans/code-editor"]);
-        assert_eq!(project_location(&paths), "/srv/work/plans, /srv/work/plans/code-editor");
+        assert_eq!(
+            project_location(&paths),
+            "/srv/work/plans, /srv/work/plans/code-editor"
+        );
     }
 
     #[test]

@@ -1548,9 +1548,7 @@ fn open_about_window(cx: &mut App) {
             ReleaseChannel::Preview => {
                 include_bytes!("../resources/app-icon-preview.png").as_slice()
             }
-            ReleaseChannel::Stable => {
-                include_bytes!("../resources/app-icon-zed-next.png").as_slice()
-            }
+            ReleaseChannel::Stable => include_bytes!("../resources/app-icon-grue.png").as_slice(),
         };
 
         Arc::new(Image::from_bytes(ImageFormat::PNG, bytes.to_vec()))
@@ -1737,7 +1735,7 @@ fn open_about_window(cx: &mut App) {
     let open_window = cx.open_window(
         WindowOptions {
             titlebar: Some(TitlebarOptions {
-                title: Some("About Zed Next".into()),
+                title: Some("About Grue".into()),
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(12.), px(12.))),
             }),
@@ -2105,7 +2103,7 @@ fn init_reduce_motion(cx: &mut App) {
         let reduce_motion = match ReduceMotionSetting::get_global(cx).0 {
             settings::ReduceMotionMode::On => true,
             settings::ReduceMotionMode::Off => false,
-            settings::ReduceMotionMode::System => zed_next::system_reduces_motion(),
+            settings::ReduceMotionMode::System => grue::system_reduces_motion(),
         };
         cx.set_reduce_motion(reduce_motion);
     };

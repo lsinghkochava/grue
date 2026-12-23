@@ -15,12 +15,12 @@ use serde::Deserialize;
 use settings::{SettingsStore, VsCodeSettingsSource};
 use std::sync::Arc;
 use ui::{
-    Divider, KeyBinding, ParentElement as _, StatefulInteractiveElement, Vector, VectorName,
-    WithScrollbar as _, prelude::*, rems_from_px,
+    Divider, KeyBinding, ParentElement as _, StatefulInteractiveElement, WithScrollbar as _,
+    prelude::*, rems_from_px,
 };
 
 pub use workspace::welcome::ShowWelcome;
-use workspace::welcome::WelcomePage;
+use workspace::welcome::{AppMark, WelcomePage};
 use workspace::{
     AppState, Workspace, WorkspaceId,
     dock::DockPosition,
@@ -346,22 +346,19 @@ impl Render for Onboarding {
                             .gap_4()
                             .justify_between()
                             .child(
-                                h_flex()
-                                    .gap_4()
-                                    .child(Vector::square(VectorName::ZedLogo, rems(2.5)))
-                                    .child(
-                                        v_flex()
-                                            .child(
-                                                Headline::new("Welcome to Zed")
-                                                    .size(HeadlineSize::Small),
-                                            )
-                                            .child(
-                                                Label::new("The editor for what's next")
-                                                    .color(Color::Muted)
-                                                    .size(LabelSize::Small)
-                                                    .italic(),
-                                            ),
-                                    ),
+                                h_flex().gap_4().child(AppMark::new(px(40.))).child(
+                                    v_flex()
+                                        .child(
+                                            Headline::new("Welcome to Grue")
+                                                .size(HeadlineSize::Small),
+                                        )
+                                        .child(
+                                            Label::new("The editor for what's next")
+                                                .color(Color::Muted)
+                                                .size(LabelSize::Small)
+                                                .italic(),
+                                        ),
+                                ),
                             )
                             .child({
                                 Button::new("finish_setup", "Finish Setup")

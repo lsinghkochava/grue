@@ -7,7 +7,7 @@ use anyhow::Result;
 use collections::HashMap;
 use std::{ops::RangeInclusive, time::Duration};
 
-const PROMPT_SCHEME: &str = "zed-next-prompt:";
+const PROMPT_SCHEME: &str = "grue-prompt:";
 
 /// How a command ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,7 @@ pub(crate) fn mark_prompts(env: &mut HashMap<String, String>) -> Result<()> {
         .cloned()
         .or_else(|| std::env::var("ZDOTDIR").ok());
     if let Some(own) = own {
-        env.insert("ZED_NEXT_ZDOTDIR".to_string(), own);
+        env.insert("GRUE_ZDOTDIR".to_string(), own);
     }
     env.insert(
         "ZDOTDIR".to_string(),
@@ -154,9 +154,9 @@ mod tests {
     #[test]
     fn each_prompt_says_how_the_command_before_it_ended() {
         let marks = [
-            (-4, "zed-next-prompt:1?"),
-            (0, "zed-next-prompt:2?status=0&ms=12"),
-            (3, "zed-next-prompt:3?status=42&ms=1208"),
+            (-4, "grue-prompt:1?"),
+            (0, "grue-prompt:2?status=0&ms=12"),
+            (3, "grue-prompt:3?status=42&ms=1208"),
         ];
         assert_eq!(
             found(&marks, 5, &[-1, 2]),
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_command_whose_prompt_scrolled_away_is_still_there() {
-        let marks = [(3, "zed-next-prompt:9?status=1&ms=5")];
+        let marks = [(3, "grue-prompt:9?status=1&ms=5")];
         let found = commands(marks, -50, 3, |_| false);
         assert_eq!(found[0].result.unwrap().status, 1);
         assert_eq!(*found[0].lines.end(), 2);
@@ -266,10 +266,7 @@ mod tests {
 
     #[test]
     fn cards_only_reach_into_empty_lines() {
-        let marks = [
-            (1, "zed-next-prompt:1?"),
-            (4, "zed-next-prompt:2?status=0&ms=1"),
-        ];
+        let marks = [(1, "grue-prompt:1?"), (4, "grue-prompt:2?status=0&ms=1")];
         let room = commands(marks, 1, 4, |line| line == 3)
             .iter()
             .map(|command| (command.room_above, command.room_below))
@@ -279,16 +276,16 @@ mod tests {
 
     #[test]
     fn an_empty_return_is_not_a_command() {
-        let marks = [(0, "zed-next-prompt:1?"), (1, "zed-next-prompt:2?")];
+        let marks = [(0, "grue-prompt:1?"), (1, "grue-prompt:2?")];
         assert_eq!(found(&marks, 1, &[]), [(1, 1, None)]);
     }
 
     #[test]
     fn a_prompt_of_two_lines_is_one_prompt() {
         let marks = [
-            (0, "zed-next-prompt:1?"),
-            (1, "zed-next-prompt:1?"),
-            (4, "zed-next-prompt:2?status=0&ms=1"),
+            (0, "grue-prompt:1?"),
+            (1, "grue-prompt:1?"),
+            (4, "grue-prompt:2?status=0&ms=1"),
         ];
         assert_eq!(found(&marks, 4, &[]), [(0, 3, Some(0)), (4, 4, None)]);
     }
@@ -297,8 +294,8 @@ mod tests {
     fn other_links_and_broken_marks_are_left_alone() {
         let marks = [
             (0, "https://zed.dev"),
-            (1, "zed-next-prompt:1?"),
-            (3, "zed-next-prompt:2?status=oops"),
+            (1, "grue-prompt:1?"),
+            (3, "grue-prompt:2?status=oops"),
         ];
         assert_eq!(found(&marks, 3, &[]), [(3, 3, None)]);
         assert!(!is_mark("https://zed.dev"));

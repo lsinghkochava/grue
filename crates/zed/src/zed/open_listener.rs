@@ -155,7 +155,7 @@ impl OpenRequest {
         }
 
         for url in request.urls {
-            let url = match url.strip_prefix("zed-next://") {
+            let url = match url.strip_prefix("grue://") {
                 Some(rest) => format!("zed://{rest}"),
                 None => url,
             };
@@ -1239,7 +1239,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn parses_zed_next_links(cx: &mut TestAppContext) {
+    fn parses_grue_links(cx: &mut TestAppContext) {
         let _app_state = init_test(cx);
         let parse = |url: &str| {
             let request = RawOpenRequest {
@@ -1248,7 +1248,7 @@ mod tests {
             };
             cx.update(|cx| format!("{:?}", OpenRequest::parse(request, cx).unwrap().kind))
         };
-        let settings = parse("zed-next://settings");
+        let settings = parse("grue://settings");
         assert!(settings.contains("Setting"), "{settings}");
         assert_eq!(settings, parse("zed://settings"));
     }

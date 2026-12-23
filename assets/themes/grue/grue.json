@@ -1,10 +1,10 @@
 {
   "$schema": "https://zed.dev/schema/themes/v0.2.0.json",
-  "name": "Zed Next",
+  "name": "Grue",
   "author": "Lovepreet Singh",
   "themes": [
     {
-      "name": "Zed Next Dark",
+      "name": "Grue Dark",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -456,7 +456,7 @@
       }
     },
     {
-      "name": "Zed Next Light",
+      "name": "Grue Light",
       "appearance": "light",
       "style": {
         "background.appearance": "blurred",
@@ -908,7 +908,7 @@
       }
     },
     {
-      "name": "Zed Next Ember",
+      "name": "Grue Ember",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -1360,7 +1360,7 @@
       }
     },
     {
-      "name": "Zed Next Tide",
+      "name": "Grue Tide",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -1812,7 +1812,7 @@
       }
     },
     {
-      "name": "Zed Next Dusk",
+      "name": "Grue Dusk",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -2264,7 +2264,7 @@
       }
     },
     {
-      "name": "Zed Next Midnight",
+      "name": "Grue Midnight",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -2716,7 +2716,7 @@
       }
     },
     {
-      "name": "Zed Next Cobalt",
+      "name": "Grue Cobalt",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -3168,7 +3168,7 @@
       }
     },
     {
-      "name": "Zed Next Glacier",
+      "name": "Grue Glacier",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -3620,7 +3620,7 @@
       }
     },
     {
-      "name": "Zed Next Steel",
+      "name": "Grue Steel",
       "appearance": "dark",
       "style": {
         "background.appearance": "blurred",
@@ -4072,7 +4072,7 @@
       }
     },
     {
-      "name": "Zed Next Sky",
+      "name": "Grue Sky",
       "appearance": "light",
       "style": {
         "background.appearance": "blurred",

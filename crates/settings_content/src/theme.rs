@@ -341,8 +341,8 @@ pub enum ThemeSelection {
     },
 }
 
-pub const DEFAULT_LIGHT_THEME: &'static str = "Zed Next Light";
-pub const DEFAULT_DARK_THEME: &'static str = "Zed Next Dark";
+pub const DEFAULT_LIGHT_THEME: &'static str = "Grue Light";
+pub const DEFAULT_DARK_THEME: &'static str = "Grue Dark";
 
 impl Default for ThemeSelection {
     fn default() -> Self {

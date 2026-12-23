@@ -15,7 +15,7 @@ pub const EDITORCONFIG_NAME: &str = ".editorconfig";
 /// and state directory paths.
 ///
 /// Forks should change this to avoid colliding with Zed's user data.
-pub const APP_NAME: &str = "Zed-Next";
+pub const APP_NAME: &str = "Grue";
 
 /// Lowercased form of [`APP_NAME`], for use in XDG-style paths on
 /// Linux/FreeBSD and the macOS `~/.config` fallback.
@@ -563,9 +563,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zed_next_folders() {
-        assert!(config_dir().ends_with(".config/zed-next"));
-        assert!(data_dir().ends_with("Library/Application Support/Zed-Next"));
-        assert!(logs_dir().ends_with("Library/Logs/Zed-Next"));
+    fn grue_folders() {
+        assert!(config_dir().ends_with(".config/grue"));
+        assert!(data_dir().ends_with("Library/Application Support/Grue"));
+        assert!(logs_dir().ends_with("Library/Logs/Grue"));
     }
 }

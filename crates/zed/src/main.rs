@@ -1,13 +1,13 @@
 // Disable command line from opening on release mode
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(all(target_os = "macos", feature = "visual-tests"))]
+mod grue_shots;
 mod reliability;
 #[cfg(all(target_os = "macos", feature = "visual-tests"))]
 mod screenshot;
 mod watcher_debug;
 mod zed;
-#[cfg(all(target_os = "macos", feature = "visual-tests"))]
-mod zed_next_shots;
 
 // Ensure the binary name stays in sync with APP_NAME so that the paths used
 // at runtime (data dir, config dir, etc.) match what the binary is called.
@@ -215,10 +215,10 @@ fn main() {
     STARTUP_TIME.get_or_init(|| Instant::now());
 
     #[cfg(all(target_os = "macos", feature = "visual-tests"))]
-    if let Some(output) = std::env::var_os("ZED_NEXT_SHOTS") {
+    if let Some(output) = std::env::var_os("GRUE_SHOTS") {
         // SAFETY: no threads have been started yet.
         unsafe { std::env::set_var("ZED_STATELESS", "1") };
-        zed_next_shots::run(output.into()).expect("taking screenshots failed");
+        grue_shots::run(output.into()).expect("taking screenshots failed");
         return;
     }
 
@@ -2126,15 +2126,15 @@ pub(crate) async fn restorable_workspace_locations(
 /// Brings settings and extensions over from stock Zed the first time the app starts.
 fn import_stock_zed() {
     let home = paths::home_dir();
-    let stock = zed_next::AppDirs {
+    let stock = grue::AppDirs {
         config: home.join(".config/zed"),
         data: home.join("Library/Application Support/Zed"),
     };
-    let ours = zed_next::AppDirs {
+    let ours = grue::AppDirs {
         config: paths::config_dir().clone(),
         data: paths::data_dir().clone(),
     };
-    if let Err(error) = zed_next::import_from_zed(&stock, &ours) {
+    if let Err(error) = grue::import_from_zed(&stock, &ours) {
         eprintln!("Could not import settings from Zed, starting fresh: {error:#}");
     }
 }
@@ -2170,7 +2170,7 @@ fn stdout_is_a_pty() -> bool {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "zed-next", disable_version_flag = true, max_term_width = 100)]
+#[command(name = "grue", disable_version_flag = true, max_term_width = 100)]
 struct Args {
     /// A sequence of space-separated paths or urls that you want to open.
     ///

@@ -64,7 +64,7 @@ fn new(cx: &App) -> Arc<dyn CredentialsProvider> {
 
 /// Keeps our keychain entries apart from stock Zed's, which are keyed by the plain URL.
 fn scoped_url(url: &str) -> String {
-    format!("zed-next+{url}")
+    format!("grue+{url}")
 }
 
 /// A credentials provider that stores credentials in the system keychain.
@@ -208,7 +208,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zed_next_scopes_keychain_urls() {
-        assert_eq!(scoped_url("https://zed.dev"), "zed-next+https://zed.dev");
+    fn grue_scopes_keychain_urls() {
+        assert_eq!(scoped_url("https://zed.dev"), "grue+https://zed.dev");
     }
 }

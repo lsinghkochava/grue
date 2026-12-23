@@ -9,19 +9,19 @@ use std::time::Duration;
 use theme::{ActiveTheme as _, ThemeRegistry};
 
 /// The name to select it by.
-pub const BLUE_HOUR: &str = "Zed Next Blue Hour";
-const FAMILY: &str = "themes/zed_next/zed_next.json";
+pub const BLUE_HOUR: &str = "Grue Blue Hour";
+const FAMILY: &str = "themes/grue/grue.json";
 const STEP: Duration = Duration::from_secs(120);
 const DAY: u32 = 24 * 60;
 
 /// What it looks like at which minute of the day. All of them are dark: between a light and a
 /// dark theme lies one where text can't be read.
 const HOURS: [(u32, &str); 5] = [
-    (5 * 60, "Zed Next Midnight"),
-    (7 * 60 + 30, "Zed Next Glacier"),
-    (13 * 60, "Zed Next Cobalt"),
-    (18 * 60 + 30, "Zed Next Dark"),
-    (21 * 60 + 30, "Zed Next Midnight"),
+    (5 * 60, "Grue Midnight"),
+    (7 * 60 + 30, "Grue Glacier"),
+    (13 * 60, "Grue Cobalt"),
+    (18 * 60 + 30, "Grue Dark"),
+    (21 * 60 + 30, "Grue Midnight"),
 ];
 
 /// Adds the theme and keeps it in step with the clock.
@@ -49,7 +49,7 @@ pub fn show(minute: u32, cx: &mut App) -> Result<()> {
     let family = registry
         .assets()
         .load(FAMILY)?
-        .context("the Zed Next themes are missing")?;
+        .context("the Grue themes are missing")?;
     let content = deserialize_user_theme(&serde_json::to_vec(&family_at(
         minute,
         &serde_json::from_slice(&family)?,
@@ -147,10 +147,7 @@ mod tests {
     use super::*;
 
     fn family() -> Value {
-        serde_json::from_str(include_str!(
-            "../../../assets/themes/zed_next/zed_next.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../../../assets/themes/grue/grue.json")).unwrap()
     }
 
     fn color(style: &Value, key: &str) -> Rgba {
@@ -159,12 +156,12 @@ mod tests {
 
     #[test]
     fn follows_the_clock_around_midnight() {
-        assert_eq!(between(13 * 60), ("Zed Next Cobalt", "Zed Next Dark", 0.));
+        assert_eq!(between(13 * 60), ("Grue Cobalt", "Grue Dark", 0.));
         let (from, to, progress) = between(10);
-        assert_eq!((from, to), ("Zed Next Midnight", "Zed Next Midnight"));
+        assert_eq!((from, to), ("Grue Midnight", "Grue Midnight"));
         assert!(progress > 0. && progress < 1.);
         let (from, to, progress) = between(6 * 60 + 15);
-        assert_eq!((from, to), ("Zed Next Midnight", "Zed Next Glacier"));
+        assert_eq!((from, to), ("Grue Midnight", "Grue Glacier"));
         assert_eq!(progress, 0.5);
     }
 

@@ -5,7 +5,7 @@ name = "zed"
 version = "1.34.0"
 publish.workspace = true
 license = "GPL-3.0-or-later"
-default-run = "zed-next"
+default-run = "grue"
 
 [lints]
 workspace = true
@@ -53,7 +53,7 @@ visual-tests = [
 ]
 
 [[bin]]
-name = "zed-next"
+name = "grue"
 path = "src/main.rs"
 
 [[bin]]
@@ -228,7 +228,7 @@ workspace.workspace = true
 zed_actions.workspace = true
 zed_credentials_provider.workspace = true
 zed_env_vars.workspace = true
-zed_next.workspace = true
+grue.workspace = true
 zlog.workspace = true
 zlog_settings.workspace = true
 ztracing.workspace = true
@@ -310,13 +310,13 @@ osx_info_plist_exts = ["resources/info/*"]
 osx_url_schemes = ["zed"]
 
 [package.metadata.bundle-stable]
-icon = ["resources/app-icon-zed-next@2x.png", "resources/app-icon-zed-next.png"]
-identifier = "com.lsingh.zed-next"
-name = "Zed Next"
+icon = ["resources/app-icon-grue@2x.png", "resources/app-icon-grue.png"]
+identifier = "com.lsingh.grue"
+name = "Grue"
 category = "Developer Tool"
 osx_minimum_system_version = "12.0"
 osx_info_plist_exts = ["resources/info/*"]
-osx_url_schemes = ["zed-next"]
+osx_url_schemes = ["grue"]
 
 [package.metadata.cargo-shear]
 ignored = ["profiling", "tracing"]

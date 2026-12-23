@@ -208,7 +208,7 @@ impl ReleaseChannel {
             ReleaseChannel::Dev => "Zed Dev",
             ReleaseChannel::Nightly => "Zed Nightly",
             ReleaseChannel::Preview => "Zed Preview",
-            ReleaseChannel::Stable => "Zed Next",
+            ReleaseChannel::Stable => "Grue",
         }
     }
 
@@ -239,7 +239,7 @@ impl ReleaseChannel {
                 ReleaseChannel::Dev => "dev.zed.Zed-Dev",
                 ReleaseChannel::Nightly => "dev.zed.Zed-Nightly",
                 ReleaseChannel::Preview => "dev.zed.Zed-Preview",
-                ReleaseChannel::Stable => "com.lsingh.zed-next",
+                ReleaseChannel::Stable => "com.lsingh.grue",
             }
         }
     }
@@ -295,10 +295,10 @@ mod tests {
     use super::ReleaseChannel;
 
     #[test]
-    fn zed_next_identity() {
+    fn grue_identity() {
         let channel = ReleaseChannel::Stable;
-        assert_eq!(channel.display_name(), "Zed Next");
-        assert_eq!(channel.app_id(), "com.lsingh.zed-next");
+        assert_eq!(channel.display_name(), "Grue");
+        assert_eq!(channel.app_id(), "com.lsingh.grue");
         assert!(!channel.poll_for_updates());
         assert_eq!(super::compile_time_release_channel_name(), "stable");
     }

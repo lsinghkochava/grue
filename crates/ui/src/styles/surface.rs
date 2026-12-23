@@ -1,4 +1,4 @@
-//! The Zed Next look: one softly lit window with cards resting on it.
+//! The Grue look: one softly lit window with cards resting on it.
 
 use gpui::{App, Background, Div, Hsla, Pixels, Styled, linear_color_stop, linear_gradient, px};
 use theme::ActiveTheme;

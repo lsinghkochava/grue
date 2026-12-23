@@ -388,7 +388,7 @@ impl Render for ResourceApprovalNotification {
                                         NpmCommandKind::Version => "bundled npm version checks (npm --version)",
                                         NpmCommandKind::Run => "other npm subcommands",
                                     };
-                                    format!("{label} all {operations} through Zed, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable.")
+                                    format!("{label} all {operations} through Grue, from any requester. Not limited to these packages or arguments, or to a specific Node/npm executable.")
                                 }
                             };
                             button.tooltip(Tooltip::text(tooltip))
@@ -1744,7 +1744,7 @@ pub mod simple_message_notification {
             });
 
             let with_primary_action = cx.new(|cx| {
-                MessageNotification::new("A new version of Zed is available for download.", cx)
+                MessageNotification::new("A new version of Grue is available for download.", cx)
                     .with_title("Update Available")
                     .primary_message("Restart Now")
                     .primary_icon(IconName::ArrowCircle)
@@ -1871,7 +1871,7 @@ pub mod simple_message_notification {
                     ErrorSeverity::Critical
                 }
                 fn primary_action(&self) -> ErrorAction {
-                    ErrorAction::link("Update Zed", "https://zed.dev/releases")
+                    ErrorAction::link("Update Grue", "https://zed.dev/releases")
                 }
                 fn secondary_action(&self) -> Option<ErrorAction> {
                     Some(ErrorAction::dismiss())

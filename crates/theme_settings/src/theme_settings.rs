@@ -6,10 +6,10 @@
 //! bridging the theme system with the settings infrastructure.
 
 pub mod blue_hour;
+#[cfg(test)]
+mod grue_theme_tests;
 mod schema;
 mod settings;
-#[cfg(test)]
-mod zed_next_theme_tests;
 
 use std::sync::Arc;
 

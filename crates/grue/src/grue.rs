@@ -1,4 +1,4 @@
-//! What makes this fork Zed Next, kept apart from upstream's code.
+//! What makes this fork Grue, kept apart from upstream's code.
 
 mod import;
 mod system;
@@ -14,7 +14,7 @@ mod tests {
     fn defaults_match_design() {
         let defaults: Value = serde_json_lenient::from_str(&settings::default_settings()).unwrap();
         for (key, expected) in [
-            ("theme", json!("Zed Next Midnight")),
+            ("theme", json!("Grue Midnight")),
             ("buffer_font_family", json!(".AppleSystemUIFontMonospaced")),
             ("buffer_font_size", json!(13.5)),
             ("buffer_line_height", json!({"custom": 1.85})),

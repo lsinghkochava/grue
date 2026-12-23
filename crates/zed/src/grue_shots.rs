@@ -1,6 +1,6 @@
 //! Photographs the real app offscreen, so the look can be checked without opening a window.
 //!
-//! `ZED_NEXT_SHOTS=<dir> cargo run -p zed --features visual-tests,gpui_platform/runtime_shaders`
+//! `GRUE_SHOTS=<dir> cargo run -p zed --features visual-tests,gpui_platform/runtime_shaders`
 
 use crate::{screenshot, zed};
 use anyhow::{Context as _, Result};
@@ -28,12 +28,12 @@ const MOCKUP_TABS: [&str; 4] = [
     "ratelimit/middleware.go",
     "ratelimit/limiter.go",
 ];
-const TERMINAL_OUTPUT: &str = "\x1b]8;;zed-next-prompt:1?\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07git switch -c refill-cap\r\n\
+const TERMINAL_OUTPUT: &str = "\x1b]8;;grue-prompt:1?\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07git switch -c refill-cap\r\n\
     Switched to a new branch 'refill-cap'\r\n\r\n\
-    \x1b]8;;zed-next-prompt:2?status=0&ms=41\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07go test ./...\r\n\
+    \x1b]8;;grue-prompt:2?status=0&ms=41\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07go test ./...\r\n\
     \x1b[31m--- FAIL: TestRefillStopsAtBurst\x1b[0m\r\n\
     \x20   limiter_test.go:24: tokens = 36003, want at most 3\r\n\r\n\
-    \x1b]8;;zed-next-prompt:3?status=1&ms=1830\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07";
+    \x1b]8;;grue-prompt:3?status=1&ms=1830\x07\x1b[34mratelimit\x1b[0m \x1b]8;;\x07";
 
 #[derive(Clone, Copy)]
 struct Scene {
@@ -168,23 +168,23 @@ pub fn run(output: PathBuf) -> Result<()> {
         Arc::new(Assets),
     );
     let app_state = init(&mut cx);
-    let only = std::env::var("ZED_NEXT_SCENE").ok();
+    let only = std::env::var("GRUE_SCENE").ok();
 
     for (theme, suffix) in [
-        ("Zed Next Dark", "dark"),
-        ("Zed Next Light", "light"),
-        ("Zed Next Ember", "ember"),
-        ("Zed Next Tide", "tide"),
-        ("Zed Next Dusk", "dusk"),
-        ("Zed Next Midnight", "midnight"),
-        ("Zed Next Cobalt", "cobalt"),
-        ("Zed Next Glacier", "glacier"),
-        ("Zed Next Steel", "steel"),
-        ("Zed Next Sky", "sky"),
-        ("Zed Next Blue Hour", "hour-06"),
-        ("Zed Next Blue Hour", "hour-10"),
-        ("Zed Next Blue Hour", "hour-16"),
-        ("Zed Next Blue Hour", "hour-20"),
+        ("Grue Dark", "dark"),
+        ("Grue Light", "light"),
+        ("Grue Ember", "ember"),
+        ("Grue Tide", "tide"),
+        ("Grue Dusk", "dusk"),
+        ("Grue Midnight", "midnight"),
+        ("Grue Cobalt", "cobalt"),
+        ("Grue Glacier", "glacier"),
+        ("Grue Steel", "steel"),
+        ("Grue Sky", "sky"),
+        ("Grue Blue Hour", "hour-06"),
+        ("Grue Blue Hour", "hour-10"),
+        ("Grue Blue Hour", "hour-16"),
+        ("Grue Blue Hour", "hour-20"),
         ("One Dark", "one-dark"),
     ] {
         if let Some(hour) = suffix.strip_prefix("hour-") {
@@ -241,8 +241,8 @@ fn over_desktop(mut photo: image::RgbaImage, pale: bool) -> image::RgbaImage {
 
 fn copy_fixture() -> Result<PathBuf> {
     let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("test_fixtures/zed_next_shots/gateway");
-    let project = std::env::temp_dir().join("zed-next-shots/gateway");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("test_fixtures/grue_shots/gateway");
+    let project = std::env::temp_dir().join("grue-shots/gateway");
     if project.exists() {
         std::fs::remove_dir_all(&project)?;
     }
@@ -431,7 +431,7 @@ fn open(
             "Documents/projects/plans",
             "Documents/projects/plans/code-editor",
             "Documents/projects/watson",
-            "Documents/projects/zed-next",
+            "Documents/projects/grue",
             "Documents/projects/plans/code-editor/sample",
         ]
         .map(|folder| home.join(folder));

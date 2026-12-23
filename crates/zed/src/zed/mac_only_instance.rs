@@ -49,7 +49,7 @@ fn instance_handshake() -> &'static str {
         ReleaseChannel::Dev => "Zed Editor Dev Instance Running",
         ReleaseChannel::Nightly => "Zed Editor Nightly Instance Running",
         ReleaseChannel::Preview => "Zed Editor Preview Instance Running",
-        ReleaseChannel::Stable => "Zed Next Instance Running",
+        ReleaseChannel::Stable => "Grue Instance Running",
     }
 }
 
@@ -129,11 +129,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zed_next_port_is_unused_by_zed() {
+    fn grue_port_is_unused_by_zed() {
         let uid = getuid().as_raw() as u16;
         for zed_channel in 0..4 {
             assert_ne!(address().port(), 43737 + zed_channel * USER_BLOCK + uid);
         }
-        assert_eq!(instance_handshake(), "Zed Next Instance Running");
+        assert_eq!(instance_handshake(), "Grue Instance Running");
     }
 }

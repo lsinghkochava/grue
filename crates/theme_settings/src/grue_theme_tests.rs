@@ -3,7 +3,7 @@ use gpui::{Rgba, WindowBackgroundAppearance};
 use serde_json::Value;
 use theme::Appearance;
 
-const THEME_JSON: &str = include_str!("../../../assets/themes/zed_next/zed_next.json");
+const THEME_JSON: &str = include_str!("../../../assets/themes/grue/grue.json");
 
 fn style(name: &str) -> Value {
     let family: Value = serde_json::from_str(THEME_JSON).unwrap();
@@ -92,16 +92,16 @@ const SYNTAX: &[(&str, &[&str], &str, &str)] = &[
 ];
 
 const NAMES: [&str; 10] = [
-    "Zed Next Dark",
-    "Zed Next Light",
-    "Zed Next Ember",
-    "Zed Next Tide",
-    "Zed Next Dusk",
-    "Zed Next Midnight",
-    "Zed Next Cobalt",
-    "Zed Next Glacier",
-    "Zed Next Steel",
-    "Zed Next Sky",
+    "Grue Dark",
+    "Grue Light",
+    "Grue Ember",
+    "Grue Tide",
+    "Grue Dusk",
+    "Grue Midnight",
+    "Grue Cobalt",
+    "Grue Glacier",
+    "Grue Steel",
+    "Grue Sky",
 ];
 
 #[test]
@@ -127,7 +127,7 @@ fn every_theme_brings_its_own_light() {
 }
 
 #[test]
-fn zed_next_theme_matches_design() {
+fn grue_theme_matches_design() {
     let family = refine_theme_family(deserialize_user_theme(THEME_JSON.as_bytes()).unwrap());
     let themes: Vec<_> = family
         .themes
@@ -137,16 +137,16 @@ fn zed_next_theme_matches_design() {
     assert_eq!(
         themes,
         [
-            ("Zed Next Dark", Appearance::Dark),
-            ("Zed Next Light", Appearance::Light),
-            ("Zed Next Ember", Appearance::Dark),
-            ("Zed Next Tide", Appearance::Dark),
-            ("Zed Next Dusk", Appearance::Dark),
-            ("Zed Next Midnight", Appearance::Dark),
-            ("Zed Next Cobalt", Appearance::Dark),
-            ("Zed Next Glacier", Appearance::Dark),
-            ("Zed Next Steel", Appearance::Dark),
-            ("Zed Next Sky", Appearance::Light),
+            ("Grue Dark", Appearance::Dark),
+            ("Grue Light", Appearance::Light),
+            ("Grue Ember", Appearance::Dark),
+            ("Grue Tide", Appearance::Dark),
+            ("Grue Dusk", Appearance::Dark),
+            ("Grue Midnight", Appearance::Dark),
+            ("Grue Cobalt", Appearance::Dark),
+            ("Grue Glacier", Appearance::Dark),
+            ("Grue Steel", Appearance::Dark),
+            ("Grue Sky", Appearance::Light),
         ]
     );
     for theme in &family.themes {
@@ -157,8 +157,8 @@ fn zed_next_theme_matches_design() {
     }
 
     for (name, background, light) in [
-        ("Zed Next Dark", "#0b0c0feb", false),
-        ("Zed Next Light", "#f8fafdeb", true),
+        ("Grue Dark", "#0b0c0feb", false),
+        ("Grue Light", "#f8fafdeb", true),
     ] {
         let style = style(name);
         assert_eq!(style["background"], background);
@@ -204,7 +204,7 @@ fn zed_next_theme_matches_design() {
 }
 
 #[test]
-fn zed_next_sets_every_key_one_sets() {
+fn grue_sets_every_key_one_sets() {
     let one: Value =
         serde_json::from_str(include_str!("../../../assets/themes/one/one.json")).unwrap();
     let one = &one["themes"][0]["style"];
@@ -226,7 +226,7 @@ fn zed_next_sets_every_key_one_sets() {
 }
 
 #[test]
-fn zed_next_text_is_readable() {
+fn grue_text_is_readable() {
     for name in NAMES {
         let style = style(name);
         let mut foregrounds = vec![

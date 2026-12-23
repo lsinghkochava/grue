@@ -97,7 +97,7 @@ mod tests {
 
 pub const EMPTY_THEME_NAME: &str = "empty-theme";
 
-/// The defaults Zed Next changes for its look, as upstream has them. Upstream's tests describe
+/// The defaults Grue changes for its look, as upstream has them. Upstream's tests describe
 /// behavior under upstream's defaults.
 #[cfg(any(test, feature = "test-support"))]
 fn upstream_look_defaults() -> serde_json::Value {

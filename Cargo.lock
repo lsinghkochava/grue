@@ -7952,6 +7952,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "grue"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "objc2-app-kit 0.3.2",
+ "serde_json",
+ "serde_json_lenient",
+ "settings",
+ "settings_json",
+ "tempfile",
+]
+
+[[package]]
 name = "guppy"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -23279,6 +23292,7 @@ dependencies = [
  "gpui_http_client",
  "gpui_platform",
  "gpui_tokio",
+ "grue",
  "hang_telemetry",
  "image",
  "image_viewer",
@@ -23384,7 +23398,6 @@ dependencies = [
  "zed_actions",
  "zed_credentials_provider",
  "zed_env_vars",
- "zed_next",
  "zlog",
  "zlog_settings",
  "ztracing",
@@ -23564,19 +23577,6 @@ name = "zed_html"
 version = "0.3.2"
 dependencies = [
  "zed_extension_api 0.7.0",
-]
-
-[[package]]
-name = "zed_next"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "objc2-app-kit 0.3.2",
- "serde_json",
- "serde_json_lenient",
- "settings",
- "settings_json",
- "tempfile",
 ]
 
 [[package]]

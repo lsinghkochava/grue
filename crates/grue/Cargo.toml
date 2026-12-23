@@ -1,5 +1,5 @@
 [package]
-name = "zed_next"
+name = "grue"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
@@ -9,7 +9,7 @@ license = "GPL-3.0-or-later"
 workspace = true
 
 [lib]
-path = "src/zed_next.rs"
+path = "src/grue.rs"
 doctest = false
 
 [dependencies]

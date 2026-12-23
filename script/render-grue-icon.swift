@@ -1,4 +1,4 @@
-// Renders the flat Zed Next app icon: `swift script/render-zed-next-icon.swift <out.png> [pixels]`.
+// Renders the flat Grue app icon: `swift script/render-grue-icon.swift <out.png> [pixels]`.
 // Shapes match the welcome page's `AppMark` (crates/workspace/src/welcome.rs) on a 1024 grid.
 import AppKit
 import SwiftUI
@@ -40,7 +40,7 @@ struct Icon: View {
 }
 
 guard CommandLine.arguments.count >= 2 else {
-    fatalError("usage: render-zed-next-icon.swift <out.png> [pixels]")
+    fatalError("usage: render-grue-icon.swift <out.png> [pixels]")
 }
 let pixels = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2])! : 1024
 

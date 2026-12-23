@@ -1,4 +1,4 @@
-//! Brings the user's stock Zed setup over the first time Zed Next starts.
+//! Brings the user's stock Zed setup over the first time Grue starts.
 
 use anyhow::{Context as _, Result};
 use std::{
@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The look is Zed Next's own, so these stay behind.
+/// The look is Grue's own, so these stay behind.
 const LOOK_SETTINGS: [&str; 7] = [
     "theme",
     "buffer_font_family",
@@ -40,7 +40,7 @@ pub struct AppDirs {
 pub enum ImportOutcome {
     /// The setup was copied over.
     Imported,
-    /// Zed Next has settings already, so nothing was touched.
+    /// Grue has settings already, so nothing was touched.
     AlreadySetUp,
     /// There is no stock Zed setup on this machine.
     NothingToImport,
@@ -65,11 +65,6 @@ pub fn import_from_zed(from: &AppDirs, to: &AppDirs) -> Result<ImportOutcome> {
             &to.config.join(entry),
             Links::CopyContents,
         )?;
-    }
-    // A preview of our themes was once tried in stock Zed. It would shadow the built-in ones.
-    let preview = to.config.join("themes/zed-next.json");
-    if preview.exists() {
-        fs::remove_file(preview)?;
     }
     copy(
         &from.data.join(EXTENSIONS),
@@ -221,7 +216,6 @@ mod tests {
         for file in files {
             write(from.config.join(file), file);
         }
-        write(from.config.join("themes/zed-next.json"), "an early preview");
         write(
             from.data.join("extensions/installed/go/extension.toml"),
             "go",
@@ -247,7 +241,6 @@ mod tests {
             Path::new("/some/source")
         );
         assert!(!to.data.join("db").exists());
-        assert!(!to.config.join("themes/zed-next.json").exists());
     }
 
     #[test]
