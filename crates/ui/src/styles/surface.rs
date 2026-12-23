@@ -1,6 +1,9 @@
 //! The Grue look: one softly lit window with cards resting on it.
 
-use gpui::{App, Background, Div, Hsla, Pixels, Styled, linear_color_stop, linear_gradient, px};
+use gpui::{
+    App, Background, Div, Hsla, ObjectFit, Pixels, Styled, img, linear_color_stop, linear_gradient,
+    px,
+};
 use theme::ActiveTheme;
 
 use crate::prelude::*;
@@ -12,7 +15,26 @@ pub const HALF_GAP: Pixels = px(6.);
 /// The height of a row of controls, such as the tabs.
 pub const CONTROL_HEIGHT: Pixels = px(32.);
 
-/// The window's own surface: the theme's background with the theme's light from the left.
+/// Themes with a picture behind the cards instead of the light from the left.
+const SCENES: [(&str, &str); 14] = [
+    ("Grue Moonlight", "images/scenes/moonlight.svg"),
+    ("Grue Surf", "images/scenes/surf.svg"),
+    ("Grue Bonfire", "images/scenes/bonfire.svg"),
+    ("Grue Sunset", "images/scenes/sunset.svg"),
+    ("Grue Blueprint", "images/scenes/blueprint.svg"),
+    ("Grue Iceberg", "images/scenes/iceberg.svg"),
+    ("Grue Foundry", "images/scenes/foundry.svg"),
+    ("Grue Clouds", "images/scenes/clouds.svg"),
+    ("Grue Lantern", "images/scenes/lantern.svg"),
+    ("Grue Phosphor", "images/scenes/phosphor.svg"),
+    ("Grue Arcade", "images/scenes/arcade.svg"),
+    ("Grue Bleen", "images/scenes/bleen.svg"),
+    ("Grue Bubblegum", "images/scenes/bubblegum.svg"),
+    ("Grue Matcha", "images/scenes/matcha.svg"),
+];
+
+/// The window's own surface: the theme's background with the theme's scene, or its light from the
+/// left.
 ///
 /// GPUI has straight gradients only, so the round glow of the design is two of them crossing.
 ///
@@ -40,7 +62,17 @@ pub fn solid_backdrop(cx: &App) -> Div {
 
 fn lit(background: Hsla, cx: &App) -> Div {
     let base = div().absolute().inset_0().bg(background);
-    let light = cx.theme().colors().window_light;
+    let theme = cx.theme();
+    if let Some((_, scene)) = SCENES.iter().find(|(name, _)| theme.name == *name) {
+        return base.child(
+            img(*scene)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(ObjectFit::Cover),
+        );
+    }
+    let light = theme.colors().window_light;
     if light.is_transparent() {
         return base;
     }
@@ -83,4 +115,23 @@ pub fn card(cx: &App) -> Div {
         .border_1()
         .border_color(colors.border)
         .bg(colors.card_background)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SCENES;
+    use std::path::Path;
+
+    #[test]
+    fn every_scene_has_a_theme_and_a_picture() {
+        let themes = include_str!("../../../../assets/themes/grue/grue.json");
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        for (name, picture) in SCENES {
+            assert!(
+                themes.contains(&format!("\"name\": \"{name}\"")),
+                "no theme named {name}"
+            );
+            assert!(assets.join(picture).is_file(), "{name} has no picture");
+        }
+    }
 }

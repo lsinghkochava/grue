@@ -91,7 +91,8 @@ const SYNTAX: &[(&str, &[&str], &str, &str)] = &[
     ),
 ];
 
-const NAMES: [&str; 10] = [
+/// Lit from the left.
+const LIT: [&str; 10] = [
     "Grue Dark",
     "Grue Light",
     "Grue Ember",
@@ -104,10 +105,32 @@ const NAMES: [&str; 10] = [
     "Grue Sky",
 ];
 
+/// With a picture behind the cards.
+const SCENES: [&str; 14] = [
+    "Grue Moonlight",
+    "Grue Surf",
+    "Grue Bonfire",
+    "Grue Sunset",
+    "Grue Blueprint",
+    "Grue Iceberg",
+    "Grue Foundry",
+    "Grue Clouds",
+    "Grue Lantern",
+    "Grue Phosphor",
+    "Grue Arcade",
+    "Grue Bleen",
+    "Grue Bubblegum",
+    "Grue Matcha",
+];
+
+fn names() -> impl Iterator<Item = &'static str> {
+    LIT.into_iter().chain(SCENES)
+}
+
 #[test]
 fn every_theme_brings_its_own_light() {
     let mut lights = Vec::new();
-    for name in NAMES {
+    for name in LIT {
         let style = style(name);
         let light = color(&style, "window.light");
         assert!(
@@ -123,6 +146,16 @@ fn every_theme_brings_its_own_light() {
             "{name} repeats another theme's light"
         );
         lights.push(light);
+    }
+}
+
+#[test]
+fn scenes_have_no_light_and_solid_cards() {
+    for name in SCENES {
+        let style = style(name);
+        assert_eq!(color(&style, "window.light").a, 0., "{name}");
+        let card = color(&style, "card.background").a;
+        assert!((0.8..1.).contains(&card), "{name}: {card}");
     }
 }
 
@@ -147,6 +180,20 @@ fn grue_theme_matches_design() {
             ("Grue Glacier", Appearance::Dark),
             ("Grue Steel", Appearance::Dark),
             ("Grue Sky", Appearance::Light),
+            ("Grue Moonlight", Appearance::Dark),
+            ("Grue Surf", Appearance::Dark),
+            ("Grue Bonfire", Appearance::Dark),
+            ("Grue Sunset", Appearance::Dark),
+            ("Grue Blueprint", Appearance::Dark),
+            ("Grue Iceberg", Appearance::Dark),
+            ("Grue Foundry", Appearance::Dark),
+            ("Grue Clouds", Appearance::Light),
+            ("Grue Lantern", Appearance::Dark),
+            ("Grue Phosphor", Appearance::Dark),
+            ("Grue Arcade", Appearance::Dark),
+            ("Grue Bleen", Appearance::Dark),
+            ("Grue Bubblegum", Appearance::Light),
+            ("Grue Matcha", Appearance::Light),
         ]
     );
     for theme in &family.themes {
@@ -208,7 +255,7 @@ fn grue_sets_every_key_one_sets() {
     let one: Value =
         serde_json::from_str(include_str!("../../../assets/themes/one/one.json")).unwrap();
     let one = &one["themes"][0]["style"];
-    for name in NAMES {
+    for name in names() {
         let style = style(name);
         for (key, value) in one.as_object().unwrap() {
             assert!(
@@ -227,7 +274,7 @@ fn grue_sets_every_key_one_sets() {
 
 #[test]
 fn grue_text_is_readable() {
-    for name in NAMES {
+    for name in names() {
         let style = style(name);
         let mut foregrounds = vec![
             ("text", color(&style, "text")),

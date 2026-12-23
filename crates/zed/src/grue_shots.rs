@@ -181,6 +181,20 @@ pub fn run(output: PathBuf) -> Result<()> {
         ("Grue Glacier", "glacier"),
         ("Grue Steel", "steel"),
         ("Grue Sky", "sky"),
+        ("Grue Moonlight", "moonlight"),
+        ("Grue Surf", "surf"),
+        ("Grue Bonfire", "bonfire"),
+        ("Grue Sunset", "sunset"),
+        ("Grue Blueprint", "blueprint"),
+        ("Grue Iceberg", "iceberg"),
+        ("Grue Foundry", "foundry"),
+        ("Grue Clouds", "clouds"),
+        ("Grue Lantern", "lantern"),
+        ("Grue Phosphor", "phosphor"),
+        ("Grue Arcade", "arcade"),
+        ("Grue Bleen", "bleen"),
+        ("Grue Bubblegum", "bubblegum"),
+        ("Grue Matcha", "matcha"),
         ("Grue Blue Hour", "hour-06"),
         ("Grue Blue Hour", "hour-10"),
         ("Grue Blue Hour", "hour-16"),
@@ -209,7 +223,7 @@ pub fn run(output: PathBuf) -> Result<()> {
                 .with_context(|| format!("setting up {name}"))?;
             over_desktop(
                 screenshot::capture(window.into(), &mut cx)?,
-                ["light", "sky"].contains(&suffix),
+                ["light", "sky", "clouds", "bubblegum", "matcha"].contains(&suffix),
             )
             .save(output.join(&name))?;
             println!("{name}");
@@ -240,8 +254,7 @@ fn over_desktop(mut photo: image::RgbaImage, pale: bool) -> image::RgbaImage {
 }
 
 fn copy_fixture() -> Result<PathBuf> {
-    let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("test_fixtures/grue_shots/gateway");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_fixtures/grue_shots/gateway");
     let project = std::env::temp_dir().join("grue-shots/gateway");
     if project.exists() {
         std::fs::remove_dir_all(&project)?;

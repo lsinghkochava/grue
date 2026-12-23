@@ -9,14 +9,14 @@ The name comes from the monster in Zork: "It is pitch black. You are likely to b
 ### What's different
 
 - **Cards on glass.** Editor and terminal are rounded cards on one sheet of frosted glass. Space separates surfaces, not divider lines. No title bar: tabs share the top row with the traffic lights as one pill-shaped segmented control.
-- **Themes.** Ten built-in themes (Grue Dark, Light, Ember, Tide, Dusk, Midnight, Cobalt, Glacier, Steel, Sky), Midnight by default, plus Blue Hour, which shifts through the blues with the time of day. Code colours are a softened Monokai Vibrant, with Go highlighting extended for parameters and the object before a dot.
+- **Themes.** Ten calm built-in themes (Dark, Light, Ember, Tide, Dusk, Midnight, Cobalt, Glacier, Steel, Sky), Midnight by default, plus Blue Hour, which shifts through the blues with the time of day. Fourteen more have a drawn scene behind the cards instead of a plain glow: Moonlight, Surf, Bonfire, Sunset, Blueprint, Iceberg, Foundry, Clouds, Lantern (something is watching), Phosphor, Arcade, Bleen, Bubblegum and Matcha. Most share softened Monokai Vibrant code colours. Go highlighting is extended for parameters and the object before a dot.
 - **Motion.** The current-line highlight, cursor, tabs and panels glide on interruptible springs. The terminal edge follows the pointer and a quick flick down closes it. Respects macOS Reduce motion and Reduce transparency.
 - **Focus mode.** `cmd-shift-.` dims everything except the function the cursor is in.
 - **Terminal command cards.** In zsh, each command and its output gets a card with a Done, Failed or Running chip and its duration. No `~/.zshrc` changes. A failed Go test marks the failing lines in the editor with the message beside them.
 - **Quiet editor.** Line numbers show only near the cursor, or all of them while the pointer is over the editor. Text fades out at the card's edges.
 - **Stays out of Zed's way.** On first run it copies your Zed settings, keymap and extensions once, and never writes to stock Zed's data. Auto-update and telemetry are off.
 
-![Dark, Ember, Tide and Dusk themes](./assets/readme/grue-themes.png)
+![Lantern, Arcade, Blueprint and Matcha themes](./assets/readme/grue-themes.png)
 
 ### Install
 
